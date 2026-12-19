@@ -1,13 +1,13 @@
 {
   "manifest_version":3,
-  "name":"Mail Report • Spamhaus submissions",
-  "description":"Review and report raw messages to Spamhaus. Independent tool for Brave, with Gmail and Outlook.com source capture and .eml import.",
-  "version":"1.1.0",
+  "name":"Mail Report",
+  "description":"Capture, review and report unwanted email to Spamhaus and SpamCop directly from Gmail and Outlook.com.",
+  "version":"1.1.1",
   "minimum_chrome_version":"116",
   "permissions":["activeTab","scripting","storage"],
   "host_permissions":["https://submit.spamhaus.org/*"],
   "optional_host_permissions":["https://www.spamcop.net/*","https://members.spamcop.net/*"],
-  "action":{"default_title":"Mail Report • Capture visible source or open queue"},
+  "action":{"default_title":"Mail Report • Capture original message"},
   "icons":{"16":"16.png","32":"32.png","48":"48.png","128":"128.png"},
   "background":{"service_worker":"worker.js"},
   "content_security_policy":{"extension_pages":"script-src 'self'; object-src 'none'; connect-src https://submit.spamhaus.org; default-src 'self'; base-uri 'none'; form-action 'none'"}
