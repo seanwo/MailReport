@@ -1,0 +1,215 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import {reportingPage,spamCopTab,tooLarge} from '../extension/spamcop.mjs';
+
+const home='https://www.spamcop.net/';
+const original='From: Example <sample@example.invalid>\r\nDate: 1 Jan 2026\r\n\r\n<img src="https://example.invalid/"> 😃';
+// Run the actual isolated function without access to module variables or network.
+function page(){
+  const box={name:'spam',value:'',maxLength:-1,getClientRects:()=>[{}]};
+  const form={action:{name:'action',type:'hidden'},
+    attrs:{method:'post',action:home+'sc',onsubmit:'return formval(50000);'},
+    getAttribute(name){return this.attrs[name]},
+    querySelector:q=>q.includes('Process Spam') || form.split,
+    querySelectorAll:q=>q==='textarea'?[box]:[]};
+  const context={URL,location:{origin:home.slice(0,-1)},getComputedStyle:()=>({visibility:'visible'}),
+    document:{baseURI:home,querySelector:q=>q.includes('Log Out'),querySelectorAll:()=>[form]}};
+  const run=vm.runInNewContext('('+reportingPage.toString()+')',context);
+  return {box,form,context,run};
+}
+test('hidden action field does not shadow destination, literal fill, normalized newlines, no second write',()=>{
+  const {box,run}=page();
+  assert.equal(run(),'ready');
+  assert.equal(box.value,'');
+  assert.equal(run(original),'filled');
+  assert.equal(box.value,original.replaceAll('\r\n','\n'));
+  assert.equal(run('replacement'),'occupied');
+  assert.equal(box.value,original.replaceAll('\r\n','\n'));
+});
+test('reject wrong origins, changed actions, ambiguous fields, hidden or disabled controls',()=>{
+  for(const change of [
+    p=>p.context.location.origin='https://www.spamcop.net.example.org',
+    p=>p.context.location.origin='http://www.spamcop.net',
+    p=>p.form.attrs.action='https://example.org/sc',
+    p=>p.form.attrs.method='get',
+    p=>p.box.disabled=true,
+    p=>p.box.readOnly=true,
+    p=>p.box.name='headers',
+    p=>p.box.getClientRects=()=>[],
+    p=>p.context.document.querySelectorAll=()=>[p.form,p.form],
+    p=>p.context.document.querySelector=()=>false,
+    p=>p.form.querySelector=()=>false,
+    p=>p.form.querySelectorAll=()=>[p.box,p.box]
+  ]){
+    const p=page();change(p);
+    assert.equal(p.run(original),'unknown');
+    assert.equal(p.box.value,'');
+  }
+});
+test('split mode and login are recognized without writing any message',()=>{
+  const {run,box,form,context}=page();
+  form.split=true;
+  assert.equal(run(original),'split');
+  context.document.querySelectorAll=()=>[];
+  context.document.querySelector=q=>q.includes('loginform');
+  assert.equal(run(),'login');
+  assert.equal(box.value,'');
+});
+test('textarea length boundary includes CRLF and UTF-16, lower form limits never truncate',()=>{
+  const exact='a'.repeat(49997)+'\r\n😃';
+  assert.equal(tooLarge(exact),false);
+  assert.equal(tooLarge(exact+'b'),true);
+  assert.equal(page().run(exact),'filled');
+  const {box,form,run}=page();
+  assert.equal(run(exact+'b'),'large');
+  form.attrs.onsubmit='return formval(10);';
+  assert.equal(run(original),'large');
+  box.maxLength=3;
+  assert.equal(run('text'),'large');
+  assert.equal(box.value,'');
+});
+
+function event(){
+  const listeners=new Set();
+  return {listeners,addListener:f=>listeners.add(f),removeListener:f=>listeners.delete(f),
+    emit(...args){for(const f of [...listeners])f(...args)}};
+}
+const settle=()=>new Promise(resolve=>setImmediate(resolve));
+function browser(){
+  const calls=[],focus=[],opened=[],requests=[];
+  const tabs={
+    onUpdated:event(),onRemoved:event(),
+    async create({url,windowId,active}){
+      assert.equal(url,home);assert.equal(windowId,4);assert.equal(active,true);
+      const tab={url,windowId,id:opened.length+1,status:'complete',result:'ready'};
+      opened.push(tab);return tab;
+    },
+    async get(id){return opened[id-1]},
+    async update(id){focus.push(id)}
+  };
+  const api={tabs,permissions:{async request(access){requests.push(access);return true}},
+    windows:{async getLastFocused(){return {type:'normal',id:4}},async update(){}},
+    scripting:{async executeScript({target,func,args}){
+      assert.equal(func,reportingPage);
+      const tab=opened[target.tabId-1];
+      const documentId='doc'+tab.id;
+      calls.push({id:tab.id,args});
+      if(args)assert.deepEqual(target.documentIds,[documentId]);
+      return [{frameId:0,documentId,result:args?'filled':tab.result}];
+    }}};
+  const card=(raw=original)=>{
+    const view={};
+    const controller=spamCopTab(raw,next=>Object.assign(view,next),api);
+    return {...controller,view};
+  };
+  async function complete(id,result,url=home){
+    const tab=opened[id-1];
+    tabs.onUpdated.emit(id,{status:'loading'},tab);
+    Object.assign(tab,{result,url,status:'complete'});
+    tabs.onUpdated.emit(id,{status:'complete'},tab);
+    await settle();
+  }
+  return {api,tabs,opened,requests,calls,focus,card,complete};
+}
+test('no background access, optional exact permissions, denial and retry',async()=>{
+  const b=browser(),c=b.card();
+  const manifest=JSON.parse(fs.readFileSync(new URL('../extension/manifest.json',import.meta.url)));
+  assert.deepEqual(manifest.permissions,['activeTab','scripting','storage']);
+  assert.deepEqual(manifest.host_permissions,['https://submit.spamhaus.org/*']);
+  assert.deepEqual(manifest.optional_host_permissions,[home+'*','https://members.spamcop.net/*']);
+  assert.equal(b.requests.length,0);
+  const request=b.api.permissions.request;
+  b.api.permissions.request=async()=>false;
+  await c.open();
+  assert.equal(c.view.label,'Retry SpamCop');
+  assert.equal(b.opened.length,0);
+  b.api.permissions.request=request;
+  await c.open();
+  assert.deepEqual(b.requests,[{origins:manifest.optional_host_permissions}]);
+  assert.equal(c.view.message,'Tab open');
+});
+test('two messages use separate tabs, double click and View never refill, close resets only its card',async()=>{
+  const b=browser(),a=b.card('first'),c=b.card('second');
+  await Promise.all([a.open(),a.open(),c.open()]);
+  assert.equal(b.opened.length,2);
+  assert.deepEqual(b.calls.filter(x=>x.args),[{id:1,args:['first']},{id:2,args:['second']}]);
+  await a.open();
+  await b.complete(1,'ready');
+  assert.deepEqual(b.focus,[1]);
+  assert.equal(b.calls.length,4);
+  b.tabs.onRemoved.emit(1);
+  assert.equal(a.view.label,'Prepare SpamCop');
+  assert.equal(c.view.label,'View SpamCop');
+  await a.open();
+  assert.equal(b.opened.length,3);
+});
+test('login redirects and split form wait with no source passed until the verified form appears',async()=>{
+  const b=browser(),c=b.card();
+  const create=b.tabs.create;
+  b.tabs.create=async opts=>Object.assign(await create(opts),{status:'loading'});
+  await c.open();
+  await b.complete(1,'login');
+  assert.equal(c.view.message,'Waiting for login');
+  await b.complete(1,'login','https://members.spamcop.net/mcgi?action=loginform');
+  await b.complete(1,'split');
+  assert.equal(c.view.phase,'split');
+  assert.ok(b.calls.every(x=>!x.args));
+  await b.complete(1,'ready');
+  assert.equal(c.view.phase,'filled');
+  assert.deepEqual(b.calls.at(-1).args,[original]);
+});
+test('occupied and unknown forms require explicit retry on the existing tab',async()=>{
+  const b=browser(),c=b.card();
+  const create=b.tabs.create;
+  b.tabs.create=async opts=>Object.assign(await create(opts),{result:'occupied'});
+  await c.open();
+  assert.equal(c.view.label,'Retry SpamCop');
+  await b.complete(1,'unknown');
+  await c.open();
+  assert.equal(c.view.phase,'failed');
+  await b.complete(1,'ready');
+  assert.equal(b.calls.filter(x=>x.args).length,0);
+  await c.open();
+  assert.equal(b.opened.length,1);
+  assert.equal(c.view.phase,'filled');
+});
+test('remove, close or navigation while probing cancels the pending write',async()=>{
+  for(const action of ['dispose','close','navigate']){
+    const b=browser(),c=b.card();
+    const probe=Promise.withResolvers();
+    b.api.scripting.executeScript=async options=>{
+      b.calls.push(options);
+      return probe.promise;
+    };
+    const pending=c.open();
+    await settle();
+    if(action==='dispose')c.dispose();
+    if(action==='close')b.tabs.onRemoved.emit(1);
+    if(action==='navigate')await b.complete(1,'ready','https://example.org/');
+    probe.resolve([{result:'ready',frameId:0,documentId:'stale'}]);
+    await pending;
+    assert.equal(b.calls.length,1);
+    assert.equal(b.tabs.onUpdated.listeners.size,0);
+    assert.equal(b.tabs.onRemoved.listeners.size,0);
+  }
+});
+test('no source supplied to a missing or subframe document',async()=>{
+  for(const probe of [{frameId:0},{frameId:5,documentId:'sub'}]){
+    const b=browser(),c=b.card();
+    b.api.scripting.executeScript=async opts=>{
+      b.calls.push(opts);return [{...probe,result:'ready'}];
+    };
+    await c.open();
+    assert.equal(c.view.phase,'failed');
+    assert.equal(b.calls.length,1);
+    assert.equal(b.calls[0].args,undefined);
+  }
+});
+test('oversize messages cannot trigger host access',async()=>{
+  const b=browser(),c=b.card('a'.repeat(50001));
+  await c.open();
+  assert.equal(c.view.disabled,true);
+  assert.equal(b.requests.length,0);
+});

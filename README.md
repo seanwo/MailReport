@@ -1,24 +1,24 @@
 # Mail Report for Brave
 
-**Version 1.0.4** · Independent desktop extension for the Spamhaus Threat Intel Community.
+**Version 1.1.0** · Independent desktop extension for Spamhaus submissions and optional SpamCop form preparation.
 
 Use the toolbar icon to collect full original messages from Hotmail or Gmail, review them together, and submit only messages you identify as spam. Mail Report leaves your mailbox untouched. Reporting cannot guarantee a blocklist entry or fewer messages in your Junk folder.
 
-## Update from 1.0.3
+## Update from 1.0.4
 
 Keep your existing project in its original location so Brave continues to use the same extension ID. Finish any active submission and check the dashboard before reloading. Reloading closes the current queue and clears session-only keys.
 
 From the project directory, assuming the patch is in Downloads, run these commands.
 
 ```bash
-git apply --check ~/Downloads/MailReport-1.0.4.patch &&
-git apply ~/Downloads/MailReport-1.0.4.patch &&
+git apply --check ~/Downloads/MailReport-1.1.0.patch &&
+git apply ~/Downloads/MailReport-1.1.0.patch &&
 node --test tests/*.mjs
 ```
 
-If the check fails, stop and check the installed version and local edits. The patch expects the 1.0.3 files. The test suite uses Node.js 24. The extension itself has no build step, package install or server dependency.
+If the check fails, stop and check the installed version and local edits. The patch expects the 1.0.4 files. The test suite uses Node.js 24. The extension itself has no build step, package install or server dependency.
 
-In Brave, go to `brave://extensions`, reload Mail Report and check that it shows 1.0.4. Open **Key saved** or **Add API key**. Review the linked Spamhaus terms and check the box if you agree. Choose **Done**. This new preference starts unchecked after updating from 1.0.3.
+In Brave, go to `brave://extensions`, reload Mail Report and check that it shows 1.1.0. The existing saved key and terms preference use the same storage as 1.0.4. The new SpamCop permissions are optional.
 
 ## New installation on macOS
 
@@ -57,7 +57,22 @@ Leave the review window open as you switch between messages. Each capture adds t
 
 A complete message needs headers, a blank line and the body. The extension skips identical raw content already in the queue, .msg files, invalid UTF-8 files and messages over 150,000 bytes. It never truncates content. Never open suspicious attachments.
 
-## Review and submit
+## Prepare an individual message for SpamCop
+
+**Prepare SpamCop ↗** is available on each eligible queue card, even before a Spamhaus submission. You can use it without a Spamhaus key or acceptance of Spamhaus terms. The Spamhaus badge and counts apply only to Spamhaus. Preparing a pending message for SpamCop leaves it in the next Spamhaus batch. If you only want SpamCop, remove the card after preparing it and before sending the batch.
+
+1. Review the full source. Only report [unsolicited bulk mail](https://www.spamcop.net/fom-serve/cache/14.html). Skip sensitive messages. The whole original, including addresses and embedded attachments, becomes accessible to the SpamCop page as soon as it is filled.
+2. Select **Prepare SpamCop**. Allow Brave's optional access to the two HTTPS hosts `www.spamcop.net` and `members.spamcop.net` if you want to use this feature. If declined, Spamhaus still works and you can retry later.
+3. Mail Report opens the real [SpamCop website](https://www.spamcop.net/) in a regular Brave tab. If signed out, choose **Login** and sign in there. Keep the review window open. Mail Report waits for the reporting form in that same tab. If the two-field workaround is active, select **Select all-in-one submission form** on SpamCop. The extension waits for that page and leaves the choice of form to you.
+4. Verify the source in the form, choose **Process Spam** yourself and review the proposed recipients before sending reports. The extension never presses either submission button. **Tab open** only indicates that the form was prepared.
+
+**View SpamCop** focuses that message's existing tab without filling it again. Closing the tab resets its card. Navigating away from the permitted hosts ends the association. Removing a card, clearing the queue or closing Mail Report stops monitoring its tab. It does not close the tab or erase text already copied into it. Close the SpamCop tab yourself to discard that copy.
+
+If the page is unfamiliar or the form already contains text, Mail Report leaves the page untouched. Return to the empty all-in-one form and choose **Retry SpamCop**, or close the tab and start again. If another tab handles login, reload the original SpamCop tab after signing in.
+
+SpamCop's web form checks 50,000 UTF-16 code units after the browser normalizes textarea line endings. Mail Report disables preparation above that limit and respects any smaller limit detected on the form. It never shortens the message. The separate Spamhaus limit remains 150,000 bytes.
+
+## Review and submit to Spamhaus
 
 Review each full source. It can contain private addresses, tracking links, tokens, attachments and previous conversations. Skip sensitive mail. Sender and subject fields can be forged. Remove any message you are unsure about and edit the shared reason if needed.
 
@@ -78,7 +93,7 @@ Confirm the count and permission to share. Before sending, Mail Report looks up 
 
 The toolbar action uses activeTab and scripting to check visible source views on supported webmail sites only when invoked. The extension stores the terms choice locally. It does not save the queue to disk, sync credentials, watch the inbox or use analytics. The API host permission covers submit.spamhaus.org. The dashboard, terms and key links open official Spamhaus pages.
 
-Run `node --test tests/*.mjs` from the project directory. Tests use simulated browser storage, DOM and API responses. They never contact Spamhaus. A local preview can also be tested with **Paste source** using the sample below. Add it to review and remove it without sending.
+Run `node --test tests/*.mjs` from the project directory. Tests use simulated browser storage, DOM and API responses. They never contact Spamhaus or SpamCop. No SpamCop password, session cookie or personal submission address is stored by the extension. SpamCop access is restricted by the extension to tabs opened from the queue. A local preview can also be tested with **Paste source** using the sample below. Add it to review. To check SpamCop autofill, prepare this fictional message, verify the complete text, use **View SpamCop** to refocus the same tab and close it. Remove the sample from the queue. Do not process or report a test message.
 
 ```text
 From: Test <test@example.invalid>

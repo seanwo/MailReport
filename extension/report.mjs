@@ -1,3 +1,4 @@
+import {spamCopTab} from './spamcop.mjs';
 import {readKey,saveKey,forgetKey} from './keys.mjs';
 import {inspect,readFile,visibleSource,checkApi,submit} from './core.mjs';
 
@@ -21,7 +22,7 @@ function refresh(){
   $('failed').textContent = String(failed);
   $('empty').hidden = !!total;
   $('controls').disabled = busy;
-  for(const el of document.querySelectorAll('main button:not(#send,#stop), #keyToggle, #key, #paste, #files, #remember')){
+  for(const el of document.querySelectorAll('main button:not(#send,#stop,.scbutton), #keyToggle, #key, #paste, #files, #remember')){
     el.disabled = busy;
   }
   $('ok').disabled = busy || savingTerms;
@@ -103,6 +104,7 @@ function add(raw){
   const remove = part('button','Remove',top);
   remove.onclick = () => {
     if(busy || !rows.includes(row)) return;
+    row.spamCop.dispose();
     rows.splice(rows.indexOf(row),1);
     card.remove();
     notice('');
@@ -118,11 +120,32 @@ function add(raw){
   row.show = (status,label,detail='') => {
     row.status = status;
     card.className = status;
-    badge.textContent = label;
+    badge.textContent = 'Spamhaus · '+label;
     error.textContent = detail;
     error.hidden = !detail;
   };
   row.show('pending','Pending');
+
+  const sc = part('div','',card,'scrow');
+  const prepare = part('button','',sc,'scbutton');
+  const label = part('span','',prepare);
+  const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 20 20');
+  svg.setAttribute('aria-hidden','true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+  path.setAttribute('d','M11 3h6v6M17 3l-9 9M8 4H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-4');
+  svg.append(path);
+  prepare.append(svg);
+  const status = part('span','',sc,'scstatus');
+  status.setAttribute('role','status');
+  row.spamCop = spamCopTab(raw, state => {
+    label.textContent = state.label;
+    prepare.disabled = state.disabled;
+    prepare.className = 'scbutton'+(state.label==='View SpamCop'?' open':'');
+    status.className = 'scstatus '+state.phase;
+    status.textContent = state.message;
+  });
+  prepare.onclick = row.spamCop.open;
   rows.unshift(row);
   $('list').prepend(card);
   refresh();
@@ -258,6 +281,7 @@ document.onpaste = e => {
 };
 $('clear').onclick = () => {
   if(busy)return;
+  for(const row of rows)row.spamCop.dispose();
   rows.length=0;
   $('list').replaceChildren();
   $('paste').value='';

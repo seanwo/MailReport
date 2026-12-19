@@ -36,7 +36,7 @@ async function launch(state=profile()){
     el.tag=tag;
   }
   els.reason.value='I received spam.';
-  global.document={getElementById:k=>els[k],createElement:tag=>Object.assign(new Element(),{tag}),
+  global.document={createElementNS:(_,tag)=>Object.assign(new Element(),{tag}),getElementById:k=>els[k],createElement:tag=>Object.assign(new Element(),{tag}),
     querySelectorAll:()=>Object.values(els).filter(e=>e.tag==='button'&&!['send','stop','confirmSend','cancelSend'].includes(e.id))};
   for(const [k,v] of Object.entries(els))v.id=k;
   global.history={replaceState(){}};
@@ -172,8 +172,8 @@ test('newest first, duplicate protection and prior submissions never sent again'
   await ctx.send();
   assert.deepEqual(ctx.posts,[source('First'),source('Second')]);
   counts(els,2,0,2,0);
-  assert.equal(badge(els.list.children[0]),'Already reported');
-  assert.equal(badge(els.list.children[1]),'Submitted');
+  assert.equal(badge(els.list.children[0]),'Spamhaus · Already reported');
+  assert.equal(badge(els.list.children[1]),'Spamhaus · Submitted');
   assert.equal(els.send.disabled,true);
   els.list.children[0].children[0].children[1].onclick();
   counts(els,1,0,1,0);
@@ -188,7 +188,7 @@ test('failed batch stops, retains error, counts retries, and does not resend suc
   ctx.answers.push(400);
   await ctx.send();
   counts(els,3,1,1,1);
-  assert.equal(badge(els.list.children[0]),'Failed');
+  assert.equal(badge(els.list.children[0]),'Spamhaus · Failed');
   assert.match(els.notice.textContent,/HTTP 400/);
   assert.equal(els.send.textContent,'Send 2 reports to Spamhaus');
   await ctx.send();
@@ -253,4 +253,54 @@ test('preference read errors do not grant acceptance and write errors are visibl
   await ctx.accept();
   assert.match(ctx.els.termsInfo.textContent,/only applies to this window/);
   assert.equal((await launch(state)).els.ok.checked,false);
+});
+
+test('SpamCop controls work without API key or terms and stay independent of Spamhaus',async()=>{
+  const ctx=await launch(),{els}=ctx;
+  const listeners=new Set(), sources=[];
+  const event={addListener:f=>listeners.add(f),removeListener:f=>listeners.delete(f)};
+  const tab={id:12,windowId:2,status:'complete',url:'https://www.spamcop.net/'};
+  chrome.permissions={request:async()=>true};
+  chrome.windows={getLastFocused:async()=>({type:'normal',id:2}),update:async()=>{}};
+  chrome.tabs={create:async()=>tab,update:async()=>{},get:async()=>tab,onRemoved:event,onUpdated:event};
+  chrome.scripting={executeScript:async ({args})=>{
+    if(args)sources.push(args[0]);
+    return [{documentId:'example',frameId:0,result:args?'filled':'ready'}];
+  }};
+  ctx.add('Example');
+  const card=els.list.children[0];
+  const [button,state]=card.children.find(el=>el.className==='scrow').children;
+  const label=button.children[0];
+  assert.equal(label.textContent,'Prepare SpamCop');
+  assert.equal(els.send.disabled,true);
+  await button.onclick();
+  assert.equal(label.textContent,'View SpamCop');
+  assert.equal(state.textContent,'Tab open');
+  assert.equal(badge(card),'Spamhaus · Pending');
+  counts(els,1,1,0,0);
+  assert.equal(ctx.posts.length,0);
+  await ctx.save();await ctx.accept();await ctx.send();
+  assert.deepEqual(ctx.posts,[source()]);
+  assert.equal(badge(card),'Spamhaus · Submitted');
+  await button.onclick();
+  assert.deepEqual(sources,[source()]);
+  assert.equal(listeners.size,2);
+  card.children[0].children[1].onclick();
+  assert.equal(listeners.size,0);
+  ctx.add('Next');
+  await els.list.children[0].children.at(-1).children[0].onclick();
+  els.clear.onclick();
+  assert.equal(listeners.size,0);
+});
+
+test('large SpamCop source remains eligible for Spamhaus',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  els.paste.value=source()+'A'.repeat(50000);
+  els.add.onclick();
+  const [button,status]=els.list.children[0].children.at(-1).children;
+  assert.equal(button.disabled,true);
+  assert.equal(status.textContent,'Too large for SpamCop');
+  assert.equal(els.send.disabled,false);
+  await ctx.send();
+  assert.equal(ctx.posts[0],source()+'A'.repeat(50000));
 });
