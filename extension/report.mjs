@@ -78,7 +78,7 @@ $('ok').onchange = async () => {
     if($('ok').checked) await chrome.storage.local.set({[termsId]:true});
     else await chrome.storage.local.remove(termsId);
     $('termsInfo').className = '';
-    $('termsInfo').textContent = $('ok').checked ? 'Remembered in this Brave profile.' : 'Acceptance cleared.';
+    $('termsInfo').textContent = $('ok').checked ? 'Remembered in this browser profile.' : 'Acceptance cleared.';
   }catch{
     $('termsInfo').className = 'error';
     $('termsInfo').textContent = 'Could not save this change. Your choice only applies to this window.';
@@ -205,7 +205,7 @@ $('save').onclick = async () => {
     const apiKey = input || (await readKey()).apiKey;
     await saveKey(apiKey,persistent);
     keyState(true,persistent);
-    $('keyInfo').textContent = persistent ? 'Key saved in this Brave profile.' : 'Key available for this session only.';
+    $('keyInfo').textContent = persistent ? 'Key saved in this browser profile.' : 'Key available for this session only.';
   }catch{
     await loadKeyState();
     $('keyInfo').textContent = 'Could not save this change. Check the key status and try again.';

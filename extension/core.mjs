@@ -93,7 +93,7 @@ export async function checkApi(key){
   try{
     r=await fetch(api+'lookup/threats-types',options(key));
     data=await r.json().catch(()=>null);
-  }catch{return {label:'Category lookup failed. Check your connection and Brave site access.'}}
+  }catch{return {label:'Category lookup failed. Check your connection and browser site access.'}}
   const code=r.ok ? Number(data?.status)||r.status : r.status;
   if(code===401||code===403)return {label:'Lookup denied ('+code+'). Check your key and account permissions.'};
   if(code===429)return {label:'Lookup rate limited (429). Wait before retrying.'};

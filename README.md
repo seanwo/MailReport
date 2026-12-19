@@ -1,12 +1,23 @@
-# Mail Report for Brave
+# Mail Report for Chromium Browsers
 
 Capture spam from Gmail or Hotmail / Outlook.com and report it to Spamhaus, SpamCop, or both. Mail Report leaves your mailbox unchanged.
 
 ## Install
 
-1. Download and extract the project, or clone the repository.
-2. Open `brave://extensions` and enable **Developer mode**.
-3. Click **Load unpacked**, select the `extension` folder, and pin Mail Report to the toolbar.
+Mail Report is designed for desktop browsers based on Chromium 116 or later that support Manifest V3. It has been tested in Brave. The other browsers listed below are unverified.
+
+1. Download the Mail Report ZIP from the [latest release](https://github.com/seanwo/MailReport/releases/latest) and extract it to a permanent folder.
+2. Open your browser’s extensions page using the address below.
+3. Enable **Developer mode**, click **Load unpacked** and select the folder containing `manifest.json`. If you cloned the repository, select its `extension` folder.
+4. Pin Mail Report to the toolbar.
+
+| Browser | Extensions page |
+| --- | --- |
+| Brave | `brave://extensions` |
+| Chrome | `chrome://extensions` |
+| Microsoft Edge | `edge://extensions` |
+| Vivaldi | `vivaldi://extensions` |
+| Opera | `opera://extensions` |
 
 ## Add messages
 

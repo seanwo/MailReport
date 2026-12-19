@@ -124,7 +124,7 @@ export function spamCopTab(raw, render, api=chrome){
         return;
       }
       show('opening','Opening…');
-      // Request directly in the click handler so Brave receives the user gesture.
+      // Request directly in the click handler so the browser receives the user gesture.
       const granted=await api.permissions.request(access);
       if(disposed || token!==revision)return;
       if(!granted){show('failed','Permission denied');return}
