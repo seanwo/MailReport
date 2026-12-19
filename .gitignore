@@ -1,0 +1,10 @@
+.DS_Store
+*.eml
+*.msg
+*.mbox
+*.zip
+.env
+.env.*
+*.key
+*.pem
+node_modules/

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Mail Report</title>
+<link rel="stylesheet" href="style.css"><script type="module" src="report.mjs"></script></head>
+<body>
+<header><img src="48.png" alt=""><div><strong>Mail Report</strong><small>Spamhaus Community API</small></div><button id="keyToggle">Add API key</button></header>
+<main>
+<section id="settings" hidden>
+<label for="key">Your Spamhaus API key</label>
+<p>Get a key under <a href="https://auth.spamhaus.org/account" target="_blank" rel="noreferrer">API Key Creation</a>. Keep it in your password manager. This tool remembers it until Brave exits.</p>
+<div class="row"><input id="key" type="password" placeholder="Paste your key here" autocomplete="off" spellcheck="false"><button id="save">Use key</button><button id="forget">Forget</button></div>
+<small id="keyInfo" role="status"></small></section>
+<section id="drop">
+<strong>Drop .eml messages here</strong>
+<p>Choose one or several original messages.</p>
+<input hidden type="file" multiple accept=".eml" id="files">
+<div class="row"><button id="choose">Choose files</button><button id="pasteToggle">Paste source</button></div>
+</section>
+<div id="pastePanel" hidden><label for="paste">Full original source</label><textarea id="paste" rows="4" spellcheck="false" placeholder="Headers, blank line, message body"></textarea><button id="add">Add to review</button></div>
+<details id="help"><summary>How to get a message from webmail</summary>
+<p><b>Hotmail / Outlook.com</b> · Right-click the message in Junk, choose Download and save as .eml. Drag it here. If View → View message source shows the full message, click the Brave extension icon with that view open.</p>
+<p><b>Gmail</b> · In the message menu, choose Show original, then click the extension icon in that tab. If capture fails, use Copy to clipboard and Paste source, or Download message.</p>
+<p>Only full raw messages up to 150 KB are accepted. For larger emails use the <a href="https://submit.spamhaus.org/submit/" target="_blank" rel="noreferrer">portal</a> to report a suspicious URL or domain separately.</p></details>
+<div id="notice" role="status"></div>
+<div class="row title"><h2 id="count">Review queue</h2><button id="clear">Clear all</button></div>
+<div id="list"></div>
+<div id="empty">No messages added yet</div>
+<fieldset id="controls">
+<label for="reason">Reason for all pending reports</label>
+<textarea id="reason" rows="2" maxlength="3999" spellcheck="false">I received this unsolicited email and suspect it is spam.</textarea>
+<p>Spamhaus receives the entire original, including addresses, links and embedded attachments. Skip sensitive mail. Mailbox contents stay unchanged.</p>
+<label class="consent"><input type="checkbox" id="ok"><span>I reviewed these messages, have permission to share them and accept the <a href="https://submit.spamhaus.org/terms-conditions/" target="_blank" rel="noreferrer">Spamhaus terms</a>.</span></label>
+</fieldset>
+<button id="send" disabled>Send to Spamhaus</button>
+<button id="stop" hidden>Stop after current report</button>
+<footer>Independent extension · Close this window to clear the queue.</footer>
+</main></body></html>
