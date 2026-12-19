@@ -1,53 +1,91 @@
 # Mail Report for Brave
 
-Independent desktop extension for the Spamhaus Threat Intel Community. It submits spam reports. It does not filter your mailbox, delete messages, or guarantee fewer emails. You do not need to connect your Gmail or Microsoft account.
+**Version 1.0.4** · Independent desktop extension for the Spamhaus Threat Intel Community.
 
-## Install on a Mac
+Use the toolbar icon to collect full original messages from Hotmail or Gmail, review them together, and submit only messages you identify as spam. Mail Report leaves your mailbox untouched. Reporting cannot guarantee a blocklist entry or fewer messages in your Junk folder.
 
-1. Unzip the download. Move the MailReport folder somewhere permanent, such as Documents.
-2. Type brave://extensions in Brave. Enable Developer mode and click Load unpacked.
-3. Select the **extension** folder inside MailReport. It contains manifest.json. Keep the folder there while you use the extension.
-4. Open Brave’s Extensions menu and pin Mail Report. The icon is a mint envelope.
+## Update from 1.0.3
 
-## Check the window without sending anything
+Keep your existing project in its original location so Brave continues to use the same extension ID. Finish any active submission and check the dashboard before reloading. Reloading closes the current queue and clears session-only keys.
 
-Click the toolbar icon. Choose **Paste source** and paste only the following sample, including the blank line. Click **Add to review**. Check that you see “Local preview” in the queue, then click **Clear all**. Never submit this example. This local preview makes no network request. Check API contacts Spamhaus only for categories. Sending requires a separate confirmation.
+From the project directory, assuming the patch is in Downloads, run these commands.
 
-    From: Test <test@example.invalid>
-    Date: Sat, 19 Dec 2026 08:00:00 -0600
-    Subject: Local preview
+```bash
+git apply --check ~/Downloads/MailReport-1.0.4.patch &&
+git apply ~/Downloads/MailReport-1.0.4.patch &&
+node --test tests/*.mjs
+```
 
-    This is a fictional email for preview only.
+If the check fails, stop and check the installed version and local edits. The patch expects the 1.0.3 files. The test suite uses Node.js 24. The extension itself has no build step, package install or server dependency.
 
-## Connect your key
+In Brave, go to `brave://extensions`, reload Mail Report and check that it shows 1.0.4. Open **Key saved** or **Add API key**. Review the linked Spamhaus terms and check the box if you agree. Choose **Done**. This new preference starts unchecked after updating from 1.0.3.
 
-Visit https://auth.spamhaus.org/account and use API Key Creation. Save the key immediately in a password manager. The portal only shows it once. Never share a key in chat, a screenshot or email. Paste the token alone under **Add API key** in the extension and choose **Use key**. You can review messages without a key. Click Check API to query the Spamhaus category list with your key. This sends no email and does not guarantee that a specific report will be accepted.
+## New installation on macOS
 
-The key is held in Brave extension session storage. Use **Key in session → Forget** to remove it. Closing the review window clears its queue but leaves the key available until the browser session ends. Forgetting a key does not revoke it at Spamhaus.
+1. Extract the project into a permanent folder.
+2. Open `brave://extensions`. Enable **Developer mode** and click **Load unpacked**.
+3. Select the **extension** directory containing manifest.json.
+4. Pin the mint envelope icon in the Brave extensions menu.
 
-## Report an email
+## Key and settings
 
-- **Hotmail / Outlook.com on the web** — Right-click a message in Junk and choose Download. Select .eml if offered. Click Mail Report and drop the .eml into the window, or use Choose files for several messages. If the message menu offers View → View message source, try clicking Mail Report with the full source open. View message details sometimes shows only headers, which cannot be used alone.
-- **Gmail on the web** — Open one message, use its three-dot menu → Show original, then click Mail Report in that new tab. If the source is not detected, use Copy to clipboard and Paste source → Add to review. You can also use the message menu → Download message and import the .eml.
-- **Batch** — Keep the window open. Add more messages by repeating the toolbar action on source views, or select several .eml files at once. Webmail checkboxes do not import messages directly. Files stay on your computer until you remove them. Avoid opening suspicious files or attachments in a mail client.
+The header shows **Add API key**, **Key in session**, or **Key saved**. Click it to open settings. If there is no key, settings open automatically.
 
-If the layout is unfamiliar, select the entire original message source and click the extension icon again. Alternatively copy it, click the drop area and press Command+V on Mac or Ctrl+V on Windows. This uses only the text you paste. No clipboard permission is requested. If Outlook shows only headers, use Download to get a complete .eml.
+- Get a key from [Spamhaus account settings](https://auth.spamhaus.org/account). Keep a copy in a password manager. Do not share it in screenshots, support requests or commits.
+- Paste only the token. Select **Remember on this device** on a trusted computer if desired, then **Use key**. An empty field keeps your current key when changing that choice.
+- **Check API** requests the available email categories without sending mail. A successful lookup confirms access to that endpoint. Individual submissions are validated separately.
+- Read the [Spamhaus terms](https://submit.spamhaus.org/terms-conditions/) and check the box if you agree. This choice is saved locally and can be unchecked in settings at any time. Check the current terms when sending. Each batch still requires your confirmation of permission to share the selected messages.
+- **Done** closes settings. Save key changes with **Use key** first. **Forget key** removes the key from session and persistent storage. It does not revoke the token at Spamhaus.
 
-Source capture depends on the webmail page layout. If Brave asks for access, allow it only on the intended page. Use file import if capture fails. .msg files, incomplete headers, messages above 150,000 bytes and invalid UTF-8 files are skipped. Raw content is never truncated.
+The default session key disappears when Brave quits or the extension reloads. A remembered key is encrypted with AES-GCM in extension IndexedDB. Its non-extractable Web Crypto key lives alongside it in the same profile. Anyone controlling that profile can still use the token. Keep a separate password manager backup. Removing the extension or changing its ID can lose access to the saved key.
+
+## Add messages
+
+### Hotmail / Outlook.com
+
+1. **Auto-capture** — In the message menu, choose **View → View message source**. With the full original open, click the Mail Report icon.
+2. **Copy and paste** — Copy the complete original. Open **Paste source**, paste and select **Add to review**, or press ⌘V outside a text field in Mail Report.
+3. **Download** — Right-click the message and choose **Download**. Save as .eml and choose **Import .eml files**. Use this option if Outlook shows headers only.
+
+### Gmail
+
+1. **Auto-capture** — Select **⋮ → Show original**, then click the extension icon in that tab.
+2. **Copy and paste** — Choose **Copy to clipboard** in the original view. Paste in the extension as above.
+3. **Download** — Select **⋮ → Download message** and use **Import .eml files**.
+
+Leave the review window open as you switch between messages. Each capture adds to the top of the queue. Bulk import accepts multiple .eml files via selection or drag and drop. Webmail checkboxes do not import messages directly. If capture fails, try selecting the full source before clicking the toolbar icon. The help section opens only when you expand it.
+
+A complete message needs headers, a blank line and the body. The extension skips identical raw content already in the queue, .msg files, invalid UTF-8 files and messages over 150,000 bytes. It never truncates content. Never open suspicious attachments.
 
 ## Review and submit
 
-Review each full source. It may include private addresses, tracking links, access tokens, attachments and prior conversations. Skip messages with sensitive information. Report only spam you received and are authorized to share. Before each batch, the extension looks up the current spam categories and chooses spam or source-of-spam only when listed for email or all submission types. If the lookup fails, the extension sends no mail. Edit the shared reason if needed. Remove any unwanted rows. Review the terms, tick the box, click Send and confirm the count. Keep the window open. Reports cannot be recalled.
+Review each full source. It can contain private addresses, tracking links, tokens, attachments and previous conversations. Skip sensitive mail. Sender and subject fields can be forged. Remove any message you are unsure about and edit the shared reason if needed.
 
-The tool sends each pending message directly to Spamhaus, in order, one request at a time. Stop cancels remaining reports after the current one finishes. If delivery is uncertain, check your Spamhaus submission history before trying again. Completed and duplicate rows are skipped on subsequent sends while this window stays open. A rate limit, access denial or uncertain result stops the batch. No unlimited quota is promised. A successful report does not guarantee listing.
+| Status | Next submission |
+| --- | --- |
+| Pending | Included |
+| Submitted | Skipped |
+| Already reported | Skipped and counted in Submitted |
+| Failed | Included for retry |
 
-## Permissions and testing
+The send button counts pending and failed reports. Check the [dashboard](https://submit.spamhaus.org/dashboard/) before retrying an uncertain delivery. The dashboard opens separately and may require a Spamhaus login. It does not clear the queue.
 
-The toolbar action uses activeTab and scripting to look for visible source text in known Gmail and Outlook web views only when invoked. The extension needs access to submit.spamhaus.org for reporting. It has no background inbox watcher, third-party reporting server or analytics. Raw messages are displayed as plain text. The sender and subject in the summary come from the message and may be forged.
+Confirm the count and permission to share. Before sending, Mail Report looks up spam categories and uses spam or source-of-spam only when available for email or all submission types. If lookup fails, it sends no email. Reports go to Spamhaus in queue order, newest first, one request at a time. **Stop after current report** prevents subsequent sends. A rejected request can halt the batch. The error includes a safe hint when possible. Never share your raw message or key for troubleshooting.
 
-The extension is unpacked and has no automatic updater. To uninstall, remove it at brave://extensions. Local tests use Node 24 with simulated browser and API responses. From MailReport run node --test tests/*.mjs. No live mailbox, Brave UI or live API submission was tested during packaging.
+**Remove** and **Clear all** affect only the local queue. Closing the review window clears its in-memory messages and statuses. Switching to another window or minimizing keeps the queue. Previously submitted messages remain visible until you remove them or close the window.
 
-A rejected report stops the batch. The status shows the HTTP code, any different API status and the category. The tool maps known error messages to short hints without displaying the original response, which could include private data. If the source is rejected, try an intact .eml download. Do not share your key or message source for support.
+## Privacy and testing
 
-API documentation — https://submit.spamhaus.org/api/
-Reporting rules — https://submit.spamhaus.org/faq/
+The toolbar action uses activeTab and scripting to check visible source views on supported webmail sites only when invoked. The extension stores the terms choice locally. It does not save the queue to disk, sync credentials, watch the inbox or use analytics. The API host permission covers submit.spamhaus.org. The dashboard, terms and key links open official Spamhaus pages.
+
+Run `node --test tests/*.mjs` from the project directory. Tests use simulated browser storage, DOM and API responses. They never contact Spamhaus. A local preview can also be tested with **Paste source** using the sample below. Add it to review and remove it without sending.
+
+```text
+From: Test <test@example.invalid>
+Date: Sat, 19 Dec 2026 08:00:00 -0600
+Subject: Local preview
+
+This is a fictional email for preview only.
+```
+
+[Spamhaus API documentation](https://submit.spamhaus.org/api/) · [Reporting rules](https://submit.spamhaus.org/faq/)

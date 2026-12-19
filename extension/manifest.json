@@ -2,7 +2,7 @@
   "manifest_version":3,
   "name":"Mail Report • Spamhaus submissions",
   "description":"Review and report raw messages to Spamhaus. Independent tool for Brave, with Gmail and Outlook.com source capture and .eml import.",
-  "version":"1.0.2",
+  "version":"1.0.4",
   "minimum_chrome_version":"116",
   "permissions":["activeTab","scripting","storage"],
   "host_permissions":["https://submit.spamhaus.org/*"],
