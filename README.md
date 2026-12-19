@@ -1,10 +1,14 @@
 # Mail Report for Chromium Browsers
 
-Capture spam from Gmail or Hotmail / Outlook.com and report it to Spamhaus, SpamCop, or both. Mail Report leaves your mailbox unchanged.
+Capture and review spam from Gmail or Outlook.com (Hotmail), then report it to Spamhaus, SpamCop or both. Mail Report leaves your mailbox unchanged.
+
+<p align="center">
+  <img src="docs/images/main.screenshot.webp" width="420" alt="Mail Report with one pending message, a Prepare SpamCop button and a button to send one report to Spamhaus">
+</p>
 
 ## Install
 
-Mail Report is designed for desktop browsers based on Chromium 116 or later that support Manifest V3. It has been tested in Brave. The other browsers listed below are unverified.
+Mail Report requires a desktop browser based on Chromium 116 or later with Manifest V3 support. It has been tested in Brave. The other browsers listed below are unverified.
 
 1. Download the Mail Report ZIP from the [latest release](https://github.com/seanwo/MailReport/releases/latest) and extract it to a permanent folder.
 2. Open your browser’s extensions page using the address below.
@@ -21,19 +25,73 @@ Mail Report is designed for desktop browsers based on Chromium 116 or later that
 
 ## Add messages
 
-Open the full message source, then click the mint envelope in that tab.
+Open an email, then follow the steps for your provider.
 
-- **Gmail** — Choose **⋮ → Show original**.
-- **Hotmail / Outlook.com** — Choose **⋯ → View → View message source**.
+- **Gmail** — Choose **⋮ → Show original**, then click the Mail Report icon in the new tab.
+- **Outlook.com / Hotmail** — Choose **⋯ → View → View message source**, then click the Mail Report icon with the source open.
 
-You can also paste the full source or import one or more `.eml` files up to 150 KB each. Keep Mail Report open to build a queue. Closing the window clears it.
+You can also use **Paste source** or **Import .eml files** to add complete messages up to 150 KB each. Keep the Mail Report window open to add more messages to the same queue.
 
 ## Report spam
 
-Review each message first. The full original can include private addresses, links and attachments. Only share messages you have permission to report.
+Review each message before sharing it. The full original can contain private addresses, links and attachments.
 
-**Spamhaus** — Add your [API key](https://auth.spamhaus.org/account) in settings and accept the terms if you agree. Choose **Send to Spamhaus** and confirm the batch. Mail Report skips successful reports and retries failed ones. Check your [dashboard](https://submit.spamhaus.org/dashboard/) for submission history.
+### Spamhaus
 
-**SpamCop** — Click **Prepare SpamCop** on a message, allow site access when prompted, and sign in if needed. Check the prefilled source, click **Process Spam**, and review the recipients before sending. No Spamhaus key is required.
+1. Add your [Spamhaus API key](https://auth.spamhaus.org/account) in settings and accept the [Spamhaus terms](https://submit.spamhaus.org/terms-conditions/) if you agree.
+2. Review the reason for the batch, click the **Send** button and confirm.
+3. Check your [Spamhaus dashboard](https://submit.spamhaus.org/dashboard/) for submission history.
 
-Preparing a SpamCop report leaves the message in the Spamhaus queue. For SpamCop only, remove the message from the queue before sending a Spamhaus batch.
+The next batch includes pending and failed reports. Mail Report skips messages already submitted in the current queue.
+
+<details>
+<summary>View settings screenshot</summary>
+
+<p align="center">
+  <img src="docs/images/settings.screenshot.webp" width="420" alt="Spamhaus API key settings showing Remember on this device, Forget key, Check API and the terms checkbox">
+</p>
+
+</details>
+
+### SpamCop
+
+Click **Prepare SpamCop** on a message. Allow site access when prompted and sign in to SpamCop if needed. Review the prefilled source, click **Process Spam** and check the recipients before sending. You can use SpamCop without a Spamhaus API key.
+
+**Reporting only to SpamCop?** Preparing a report leaves the message in the queue. Remove it before sending a Spamhaus batch.
+
+## Privacy & Security
+
+Mail Report runs locally in your browser. It contains no analytics, advertising or telemetry and uses no intermediary server.
+
+### Data storage
+
+- **API key** — By default, the key stays in memory for the current browser session. **Remember on this device** saves it locally using AES-256-GCM encryption. The encryption key resides in the same browser profile, so use this option only on a trusted computer. **Forget key** removes the stored API key.
+- **Preferences** — Mail Report saves your Spamhaus terms acceptance in your browser profile.
+- **Messages** — The review queue stays in memory. Closing the Mail Report window clears the queue. A message already copied into a SpamCop tab remains there.
+
+### Data sharing
+
+- **Spamhaus** — When you confirm a batch, Mail Report sends each complete original email and your reporting reason directly to Spamhaus over HTTPS. It uses your API key for authentication. **Check API** sends no email content.
+- **SpamCop** — **Prepare SpamCop** places the complete message in SpamCop’s web form. The page can access it as soon as the form is filled. You decide whether to process the message and send reports.
+
+### Browser permissions
+
+| Permission | Purpose |
+| --- | --- |
+| `activeTab` | Access the current tab when you click the extension icon. |
+| `scripting` | Capture message source and prefill SpamCop forms. |
+| `storage` | Manage the session key and preferences. |
+| `submit.spamhaus.org` | Check API access and submit reports. |
+| `www.spamcop.net` and `members.spamcop.net` | Optional access to prefill SpamCop forms. |
+
+Mail Report does not monitor your inbox in the background, request your mailbox password or modify your messages.
+
+## License
+
+> Mail Report was built to solve a personal problem and is shared freely with the community. You're welcome to use, modify and share it. The only reason for the commercial restriction is to prevent others from selling something I intended to give away for free.
+
+Mail Report is available under the [MIT License](https://opensource.org/license/mit) with the [Commons Clause v1.0](https://commonsclause.com/). You need separate permission to sell Mail Report or offer a paid product or service whose value comes entirely or substantially from its functionality.
+
+See [LICENSE](LICENSE) for the full terms.
+
+Copyright © 2026 Sean Wohlgemuth
