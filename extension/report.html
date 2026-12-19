@@ -9,9 +9,10 @@
 <p>Get a key under <a href="https://auth.spamhaus.org/account" target="_blank" rel="noreferrer">API Key Creation</a>. Keep it in your password manager. This tool remembers it until Brave exits.</p>
 <div class="row"><input id="key" type="password" placeholder="Paste your key here" autocomplete="off" spellcheck="false"><button id="save">Use key</button><button id="forget">Forget</button></div>
 <small id="keyInfo" role="status"></small></section>
+<div class="row" id="checkRow"><button id="check">Check API</button><small id="lookup" role="status">Check email categories without sending mail.</small></div>
 <section id="drop">
 <strong>Drop .eml messages here</strong>
-<p>Choose one or several original messages.</p>
+<p>Choose files or paste a copied original here with ⌘V / Ctrl+V.</p>
 <input hidden type="file" multiple accept=".eml" id="files">
 <div class="row"><button id="choose">Choose files</button><button id="pasteToggle">Paste source</button></div>
 </section>

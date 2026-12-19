@@ -1,4 +1,4 @@
-import {inspect,readFile,visibleSource,submit} from './core.mjs';
+import {inspect,readFile,visibleSource,checkApi,submit} from './core.mjs';
 const $=id=>document.getElementById(id);
 const rows=[];
 let busy=false, stop=false, hasKey=false;
@@ -12,6 +12,7 @@ function refresh(){
  $('controls').disabled=busy;
  for(const el of document.querySelectorAll('button:not(#send,#stop),#key,#paste,#files'))el.disabled=busy;
  $('forget').disabled=busy||!hasKey;
+ $('check').disabled=busy||!hasKey;
  $('keyToggle').textContent=hasKey?'Key in session':'Add API key';
  $('send').textContent=busy?'Working…':n?'Send '+n+' report'+(n===1?'':'s')+' to Spamhaus':'Send to Spamhaus';
  $('send').disabled=busy||!n||!hasKey||!$('ok').checked||!$('reason').value.trim();
@@ -37,13 +38,20 @@ function add(raw){
  $('list').append(card);changed();
 }
 async function capture(id){
- if(!id||busy)return;
+ if(!id)return;
+ if(busy){notice('Busy with another batch. Try again after it finishes.');return}
  try{
   const [{result}]=await chrome.scripting.executeScript({target:{tabId:id},func:visibleSource});
   if(busy)return;
   if(result?.large)throw Error('This message exceeds 150 KB.');
-  if(!result?.raw){$('help').open=true;notice('No full message source detected. Use the instructions above.');return}
-  add(result.raw);notice('');
+  if(!result?.raw){
+   $('help').open=true;
+   notice(result?.headersOnly
+    ? 'Only headers detected. Download the original .eml from the message menu and drop it here. The body is required.'
+    : 'Source view not recognized. Select the entire raw email and click the icon again, or copy it and paste here with ⌘V or Ctrl+V.');
+   return;
+  }
+  add(result.raw);notice('Added to review. Nothing has been sent.');
  }catch(e){if(!busy)notice(e.message||'Capture failed. Try a .eml file.')}
 }
 chrome.runtime.onMessage.addListener((msg,sender)=>{
@@ -55,13 +63,22 @@ $('save').onclick=async()=>{
  if(!/^[!-~]+$/.test(key)){$('keyInfo').textContent='Paste only the token, without spaces or Bearer.';return}
  try{
   await chrome.storage.session.set({apiKey:key});hasKey=true;
-  $('key').value='';$('keyInfo').textContent='Key saved for this browser session. Verified on submission.';
-  $('settings').hidden=true;notice('Key stored in this session. It will be checked on submission.');refresh();
+  $('key').value='';$('keyInfo').textContent='Key saved for this browser session. Use Check API to test access.';
+  $('settings').hidden=true;$('lookup').textContent='Check email categories without sending mail.';notice('Key stored for this session. Click Check API to test access.');refresh();
  }catch{$('keyInfo').textContent='Could not store key.'}
 };
-$('forget').onclick=async()=>{await chrome.storage.session.remove('apiKey');hasKey=false;$('key').value='';$('keyInfo').textContent='Key removed.';notice('');refresh()};
+$('forget').onclick=async()=>{$('lookup').textContent='Enter a key to check access.';await chrome.storage.session.remove('apiKey');hasKey=false;$('key').value='';$('keyInfo').textContent='Key removed.';notice('');refresh()};
 $('pasteToggle').onclick=()=>{$('pastePanel').hidden=!$('pastePanel').hidden;if(!$('pastePanel').hidden)$('paste').focus()};
 $('add').onclick=()=>{try{add($('paste').value);$('paste').value='';$('pastePanel').hidden=true;notice('')}catch(e){notice(e.message)}};
+// Only a real user paste outside an editable field can add an email.
+document.onpaste=e=>{
+ if(busy||e.target?.closest?.('input,textarea,[contenteditable]'))return;
+ const text=e.clipboardData?.getData('text/plain');
+ if(!text)return;
+ e.preventDefault();
+ try{add(text);notice('Added to review. Nothing has been sent.')}
+ catch(e){notice(e.message)}
+};
 $('clear').onclick=()=>{rows.length=0;$('list').replaceChildren();$('paste').value='';notice('');changed()};
 $('choose').onclick=()=>$('files').click();
 async function load(files){
@@ -81,6 +98,22 @@ document.ondrop=e=>{e.preventDefault();$('drop').classList.remove('over');void l
 $('ok').onchange=refresh;
 $('reason').oninput=changed;
 $('stop').onclick=()=>{stop=true;$('stop').disabled=true};
+async function lookup(key){
+ $('lookup').textContent='Checking email categories…';
+ const result=await checkApi(key);
+ $('lookup').textContent=result.label;
+ return result.category;
+}
+$('check').onclick=async()=>{
+ if(busy)return;
+ busy=true;refresh();
+ try{
+  const {apiKey}=await chrome.storage.session.get('apiKey');
+  await lookup(apiKey);
+  notice('API check only. No email sent.');
+ }catch{notice('Could not check the key. No email sent.')}
+ finally{busy=false;refresh()}
+};
 $('send').onclick=async()=>{
  if(busy||!$('ok').checked||!$('reason').value.trim()||!hasKey)return;
  const batch=pending(), reason=$('reason').value;
@@ -90,13 +123,16 @@ $('send').onclick=async()=>{
  try{
   const {apiKey}=await chrome.storage.session.get('apiKey');
   if(!apiKey){hasKey=false;$('settings').hidden=false;notice('Please enter your key again.');return}
+  notice('Checking Spamhaus categories before sending…');
+  const category=await lookup(apiKey);
+  if(!category){notice($('lookup').textContent+' No email sent.');return}
   for(const row of batch){
    if(stop)break;
    notice('Keep this window open. Sending '+(++attempted)+' of '+batch.length+'…');
    row.show('Sending…');
-   const result=await submit(apiKey,row.raw,reason);
+   const result=await submit(apiKey,row.raw,reason,category);
    row.done=!!result.done;row.show(result.label);
-   if(result.stop){stop=true;break}
+   if(result.stop){stop=true;notice('Stopped. '+result.label);return}
    if(!stop&&attempted<batch.length)await new Promise(resolve=>setTimeout(resolve,1000));
   }
   notice((stop?'Stopped. ':'Finished. ')+batch.filter(r=>r.done).length+' of '+batch.length+' submitted or already reported. Review each status below.');
