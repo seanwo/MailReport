@@ -2,7 +2,7 @@
   "manifest_version":3,
   "name":"Mail Report",
   "description":"Capture, review and report unwanted email to Spamhaus and SpamCop directly from Gmail and Outlook.com.",
-  "version":"1.1.3",
+  "version":"1.1.4",
   "minimum_chrome_version":"116",
   "permissions":["activeTab","scripting","storage"],
   "host_permissions":["https://submit.spamhaus.org/*"],
