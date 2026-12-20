@@ -267,8 +267,17 @@ test('SpamCop controls work without API key or terms and stay independent of Spa
     if(args)sources.push(args[0]);
     return [{documentId:'example',frameId:0,result:args?'filled':'ready'}];
   }};
-  ctx.add('Example');
+  const original=source('=?UTF-8?B?SGVsbG8g4pyo?=')
+    .replace('sender@example.invalid','=?UTF-8?Q?Demo_Team?= <sender@example.invalid>');
+  els.paste.value=original;
+  els.add.onclick();
   const card=els.list.children[0];
+  assert.equal(subject(card),'Hello ✨');
+  assert.match(card.children.find(el=>el.tag==='small').textContent,/^Demo Team <sender@example\.invalid>/);
+  const details=card.children.find(el=>el.tag==='details');
+  details.open=true;
+  details.ontoggle();
+  assert.equal(details.children.at(-1).textContent,original);
   const [button,state]=card.children.find(el=>el.className==='scrow').children;
   const label=button.children[0];
   assert.equal(label.textContent,'Prepare SpamCop');
@@ -280,10 +289,10 @@ test('SpamCop controls work without API key or terms and stay independent of Spa
   counts(els,1,1,0,0);
   assert.equal(ctx.posts.length,0);
   await ctx.save();await ctx.accept();await ctx.send();
-  assert.deepEqual(ctx.posts,[source()]);
+  assert.deepEqual(ctx.posts,[original]);
   assert.equal(badge(card),'Spamhaus · Submitted');
   await button.onclick();
-  assert.deepEqual(sources,[source()]);
+  assert.deepEqual(sources,[original]);
   assert.equal(listeners.size,2);
   card.children[0].children[1].onclick();
   assert.equal(listeners.size,0);

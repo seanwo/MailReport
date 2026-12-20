@@ -11,6 +11,47 @@ test('keeps message verbatim and unfolds summary',async()=>{
  await assert.rejects(readFile(new File([raw],'demo.msg')));
  await assert.rejects(readFile(new File([new Uint8Array([255])],'demo.eml')));
 });
+const message=(subject,from='sender@example.invalid')=>
+  'From: '+from+'\r\nDate: 1 Jan 2025\r\nSubject: '+subject+'\r\n\r\nLocal test only.';
+const encoded=text=>'=?UTF-8?B?'+Buffer.from(text).toString('base64')+'?=';
+
+test('decodes UTF-8 Base64 for both labels without changing the original or size',()=>{
+ const original=message(encoded('Updates for 東京 ✨'),encoded('André López')+' <test@example.invalid>');
+ const row=inspect(original);
+ assert.equal(row.subject,'Updates for 東京 ✨');
+ assert.equal(row.from,'André López <test@example.invalid>');
+ assert.equal(row.raw,original);
+ assert.equal(row.bytes,Buffer.byteLength(original));
+});
+test('joins adjacent encoded words across folded lines and preserves plain text',()=>{
+ const title='Re: =?utf-8?q?Caf=c3=a9_?=\r\n\t'+encoded('☕')+'  =?UTF-8?Q?=5F=3F?= today';
+ assert.equal(inspect(message(title)).subject,'Re: Café ☕_? today');
+ assert.equal(inspect(message('=?ISO-8859-1?Q?Ol=E1_mundo?=')).subject,'Olá mundo');
+ assert.equal(inspect(message('=?windows-1252?B?gA==?=')).subject,'€');
+});
+test('malformed words remain literal without hiding adjacent valid words',()=>{
+ for(const bad of ['=?unknown-charset?Q?Hi?=','=?UTF-8?Q?bad=ZZ?=','=?UTF-8?B?!!!?=',
+   '=?UTF-8?B?/w==?=','=?UTF-8?Q?bad=F?=','=?UTF-8?B?unfinished']){
+   const title=encoded('One')+' '+bad+' '+encoded('Two');
+   assert.equal(inspect(message(title)).subject,'One '+bad+' Two');
+ }
+});
+test('filters control characters after decoding and keeps literal addresses',()=>{
+ const name='=?UTF-8?Q?Test=E2=80=AE_Team?=';
+ const row=inspect(message(encoded('A\u202eB\nC\u2069'),name+' <test@example.invalid>'));
+ assert.equal(row.subject,'AB C');
+ assert.equal(row.from,'Test Team <test@example.invalid>');
+ const address='=?UTF-8?Q?user?=@example.invalid';
+ assert.equal(inspect(message('Plain text',address)).from,address);
+ assert.equal(inspect(message('')).subject,'(No subject)');
+});
+test('limits decoded labels without breaking emoji or dropping the sender address',()=>{
+ const long=Array(7).fill(encoded('a'.repeat(30))).join(' ');
+ const row=inspect(message(long+' '+encoded('123456789😀'),long+' '+long+' <test@example.invalid>'));
+ assert.equal(row.subject,'a'.repeat(210)+'123456789');
+ assert.ok(row.from.length<=220);
+ assert.ok(row.from.endsWith(' <test@example.invalid>'));
+});
 test('only capture matching visible source views',()=>{
  global.location={origin:'https://mail.google.com',search:'?view=om'};
  global.document={querySelectorAll:()=>[{getClientRects:()=>[],textContent:'bad'},{getClientRects:()=>[1],textContent:raw}]};
