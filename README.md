@@ -3,8 +3,7 @@
 Capture and review spam from Gmail or Outlook.com (Hotmail), then report it to Spamhaus. You can include Spam.org on individual messages or prepare a separate report for SpamCop. Mail Report leaves your mailbox unchanged.
 
 <p align="center">
-  <img src="docs/images/main.screenshot.webp" width="420" alt="Mail Report with one pending message, a Prepare SpamCop button and a button to send one report to Spamhaus">
-  <br><em>Review window in v1.1</em>
+  <img src="docs/images/main.screenshot.webp" width="420" alt="One email queued for Spamhaus and Spam.org with a separate Prepare SpamCop button">
 </p>
 
 ## Install
@@ -46,10 +45,10 @@ Review each message before sharing it. The full original can contain private add
 One button sends new messages and retries failed reports. The confirmation shows new submissions and retries for each service. Messages added during confirmation or sending wait for the next batch. Successful submissions are skipped while their cards remain in the queue. If delivery was uncertain, check the dashboards before retrying.
 
 <details>
-<summary>View settings screenshot (v1.1)</summary>
+<summary>View settings screenshot</summary>
 
 <p align="center">
-  <img src="docs/images/settings.screenshot.webp" width="420" alt="Spamhaus API key settings showing Remember on this device, Forget key, Check API and the terms checkbox">
+  <img src="docs/images/settings.screenshot.webp" width="420" alt="Spamhaus and Spam.org settings with separate saved keys, API checks and terms checkboxes">
 </p>
 
 </details>
