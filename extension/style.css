@@ -1,17 +1,17 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:#f5f7f8;color:#153440;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-header{display:flex;align-items:center;gap:9px;padding:18px 16px;background:#112f3b;color:white;flex-wrap:wrap}
+header{position:relative;display:flex;align-items:center;gap:9px;padding:18px 16px;background:#112f3b;color:white;flex-wrap:wrap}
 .identity{flex:1}
 .identity strong{font-size:18px;letter-spacing:-.4px}
 .identity small{color:#b7ced6;font-size:11px;white-space:nowrap}
 button,input,textarea{font:inherit;min-width:0}
-button,#dashboard{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:white;border:1px solid #c3d1d7;border-radius:8px;padding:9px 12px;font-size:13px;font-weight:600;color:#153440;cursor:pointer;text-decoration:none}
+button{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:white;border:1px solid #c3d1d7;border-radius:8px;padding:9px 12px;font-size:13px;font-weight:600;color:#153440;cursor:pointer;text-decoration:none}
 button:hover:enabled{background:#e9f5f1;border-color:#72b1a3}
 button:disabled{opacity:.52;cursor:default}
 :focus-visible{outline:3px solid #58b9aa;outline-offset:2px}
-header button,#dashboard{background:#254753;color:white;border-color:#476975;font-size:12px;white-space:nowrap;padding:10px 9px}
-header button:hover:enabled,#dashboard:hover{background:#345c69}
+header button{background:#254753;color:white;border-color:#476975;font-size:12px;white-space:nowrap;padding:10px 9px}
+header button:hover:enabled{background:#345c69}
 svg{width:16px;height:16px;flex-shrink:0;fill:none;stroke:#00695c;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 header svg{width:15px;height:15px;stroke:#74e9c7}
 .row{display:flex;align-items:center;gap:9px}
@@ -36,10 +36,10 @@ hr{border:0;border-top:1px solid #dee7ea;margin:17px 0}
 .keyActions{margin-top:16px}
 .danger{border-color:#dcbaba;color:#a43b3b}
 .danger:hover:enabled{background:#fff3f3;border-color:#c88989}
-#keyInfo:not(:empty){margin-top:10px}
-#check{flex-shrink:0}
-#lookup.ok{color:#00735f;font-weight:500}
-#lookup.error,#termsInfo.error,.errorText{color:#a43b3b}
+#settings small[role=status]:not(:empty){margin-top:10px}
+.checkline button{flex-shrink:0}
+.checkline .ok{color:#00735f;font-weight:500}
+#settings .error,.errorText{color:#a43b3b}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .pair button{min-height:40px}
 kbd{font:400 11px system-ui;color:#647b86;margin-left:3px}
@@ -65,8 +65,9 @@ a{color:#00695c}
 #count{display:inline-block;vertical-align:middle;padding:2px 8px;margin-left:5px;border-radius:6px;background:#dfe9ed;color:#355360;font-weight:600;font-size:12px}
 #clear{padding:6px 12px;font-size:12px}
 .stats{display:flex;align-items:center;gap:19px;flex-wrap:wrap;margin:11px 0 14px}
-.stats span{display:flex;align-items:center;gap:5px;font-size:12px;color:#435d68}
-.stats span:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--color)}
+.stats button{background:none;border:0;padding:0;font-weight:400;display:flex;align-items:center;gap:5px;font-size:12px;color:#435d68}
+.stats button:hover:enabled{background:none;text-decoration:underline}
+.stats button:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--color)}
 .stats b{font-size:13px;color:#1d3b47}
 .pending{--ink:#895707;--tint:#fff2d8;--color:#dea039}
 .submitted{--ink:#006c55;--tint:#ddf5eb;--color:#179b7e}
@@ -102,12 +103,12 @@ dialog .row{justify-content:flex-end;margin-top:18px}
  .identity small{font-size:10px}
  .stats{gap:12px}
  .pair button{font-size:12px;padding:8px 5px}
- header button,#dashboard{padding:9px 7px;font-size:11px}
+ header button{padding:9px 7px;font-size:11px}
  article{padding:12px}
 }
 @media(max-width:390px){
  .identity{min-width:75%}
- header button,#dashboard{flex:1}
+ header button{flex:1}
 }
 
 .scrow{clear:both;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;border-top:1px solid #e1e9ec;padding-top:11px;margin-top:11px}
@@ -119,3 +120,32 @@ article .scbutton.open{background:#eaf7f3;border-color:#a1cfc4}
 .scstatus.login,.scstatus.split{color:#895707;font-weight:600}
 .scstatus.large,.scstatus.failed,.scstatus.occupied{color:#ac3434}
 .scstatus.filled::before,.scstatus.login::before,.scstatus.split::before{content:"● "}
+
+#dashMenu{position:absolute;right:16px;top:calc(100% - 9px);z-index:2;background:white;border:1px solid #d3dfe4;border-radius:11px;box-shadow:0 10px 26px #14313d28;padding:5px}
+#dashMenu a{display:block;font-size:13px;font-weight:600;color:#153440;text-decoration:none;padding:11px;border-radius:7px}
+#dashMenu a:hover{background:#e9f5f1;color:#00695c}
+.keyLabel label{font-size:14px}
+.keyLabel label span{color:#607782;font-weight:400;font-size:12px}
+.keylinks{font-size:12px;margin:6px 0 8px;gap:14px;flex-wrap:wrap}
+.keystate{background:#edf1f3;color:#516b78;border-radius:5px;padding:3px 7px;font-size:11px;font-weight:600}
+.keystate.saved{background:#ddf5eb;color:#006c55}
+.checkline{margin-top:14px}
+#settings .checkline small[role=status]{margin-top:0}
+.divider{margin:20px -16px;border-color:#cbdce0}
+#list{max-height:min(403px,55vh);overflow:auto;scrollbar-width:thin;overflow-anchor:none}
+.orgrow{clear:both;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin-top:10px;min-height:24px}
+.orgrow .choice{margin:0;font-size:12.5px;gap:7px}
+.orgrow input{width:15px;height:15px}
+.orgrow .choice:has(input:disabled:not(:checked)){color:#8697a0}
+.orgrow .link{color:#00695c;text-decoration:underline;padding:0}
+.orghint{font-size:11.5px;color:#607782}
+.waiting{--ink:#526874;--tint:#eaf0f3}
+#orgReason{margin-top:7px}
+#progress{width:100%;height:6px;accent-color:#00695c;margin-bottom:8px}
+dialog table{width:100%;border-collapse:collapse;font-size:13px}
+dialog th,dialog td{padding:8px 6px;text-align:right;border-bottom:1px solid #dee7ea}
+dialog th:first-child{text-align:left}
+dialog thead{background:#f0f5f6;font-size:12px}
+#warning{background:#fff4df;color:#77511c;border-radius:8px;font-size:12px;padding:11px 12px}
+#dependencies{font-size:12px}
+@media(max-width:410px){dialog .row{flex-wrap:wrap}.identity{min-width:75%}header button{flex:1}}

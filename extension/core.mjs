@@ -1,7 +1,7 @@
 export const MAX=150000;
 const api='https://submit.spamhaus.org/portal/api/v1/';
 
-// Decode RFC 2047 words only for the review card. Keep the original for both services.
+// Decode RFC 2047 words only for the review card. Keep the original for every service.
 function decodeWord(charset, encoding, text){
   try{
     let bytes;
@@ -165,15 +165,17 @@ function rejection(data, status, code, category){
     ...Object.keys(data?.errors||{})];
   const text=fields.filter(v=>typeof v==='string').join(' ').toLowerCase();
   const tag='HTTP '+status+(status===code?'':' / API '+code)+' · '+category+' · ';
+  // Message-specific errors need not pause unrelated reports.
+  const sourceError=detail=>({label:tag+detail,stop:true,messageOnly:true});
   let message='Request rejected. Field unknown. Check the report in the Spamhaus portal.';
   if(/threat[ _-]?type|category/.test(text)) message='Threat category rejected. Check the Spamhaus portal.';
-  else if(/too old|older than|expired (email|message)/.test(text)) message='Message appears too old. Choose recent spam.';
+  else if(/too old|older than|expired (email|message)/.test(text)) return sourceError('Message appears too old. Choose recent spam.');
   else if(/unauth|invalid token|api key|invalid key/.test(text))message='Credential error. Run Check API.';
   else if(/reason/.test(text))message='Reason rejected. Edit the reason to describe this message.';
-  else if(/too large|too long|size limit/.test(text))message='Size rejected. Do not truncate the original.';
+  else if(/too large|too long|size limit/.test(text))return sourceError('Size rejected. Do not truncate the original.');
   else if(/parse email|source|header|mime|mail content|raw email|message body/.test(text))
-    message='Email source rejected. Use the original .eml file with intact headers and body.';
-  else if(/json|encoding|utf-?8/.test(text))message='Request encoding rejected. Check the original .eml.';
+    return sourceError('Email source rejected. Use the original .eml file with intact headers and body.');
+  else if(/json|encoding|utf-?8/.test(text))return sourceError('Request encoding rejected. Check the original .eml.');
   return {label:tag+message,stop:true};
 }
 

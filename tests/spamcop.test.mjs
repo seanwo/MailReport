@@ -118,7 +118,7 @@ test('no background access, optional exact permissions, denial and retry',async(
   const manifest=JSON.parse(fs.readFileSync(new URL('../extension/manifest.json',import.meta.url)));
   assert.deepEqual(manifest.permissions,['activeTab','scripting','storage']);
   assert.deepEqual(manifest.host_permissions,['https://submit.spamhaus.org/*']);
-  assert.deepEqual(manifest.optional_host_permissions,[home+'*','https://members.spamcop.net/*']);
+  assert.deepEqual(manifest.optional_host_permissions,[home+'*','https://members.spamcop.net/*','https://api.spam.org/*']);
   assert.equal(b.requests.length,0);
   const request=b.api.permissions.request;
   b.api.permissions.request=async()=>false;
@@ -127,7 +127,7 @@ test('no background access, optional exact permissions, denial and retry',async(
   assert.equal(b.opened.length,0);
   b.api.permissions.request=request;
   await c.open();
-  assert.deepEqual(b.requests,[{origins:manifest.optional_host_permissions}]);
+  assert.deepEqual(b.requests,[{origins:[home+'*','https://members.spamcop.net/*']}]);
   assert.equal(c.view.message,'Tab open');
 });
 test('two messages use separate tabs, double click and View never refill, close resets only its card',async()=>{

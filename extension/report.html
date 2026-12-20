@@ -11,13 +11,17 @@
 <header>
   <img src="48.png" alt="" width="36" height="36">
   <div class="identity"><strong>Mail Report</strong><small>Spam &amp; Abuse Reporting</small></div>
-  <a id="dashboard" href="https://submit.spamhaus.org/dashboard/" target="_blank" rel="noopener noreferrer" aria-label="Open Spamhaus dashboard in a new tab">
+  <button id="dashToggle" aria-controls="dashMenu" aria-expanded="false">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18M8 16v-5M13 16V6M18 16V9"/></svg>
-    Dashboard ↗
-  </a>
+    Dashboard <span class="arrow" aria-hidden="true"></span>
+  </button>
+  <nav id="dashMenu" aria-label="Reporting dashboards" hidden>
+    <a id="dashboard" href="https://submit.spamhaus.org/dashboard/" target="_blank" rel="noopener noreferrer">Spamhaus Dashboard ↗</a>
+    <a href="https://www.spam.org/complaints?f=mine" target="_blank" rel="noopener noreferrer">Spam.org My Complaints ↗</a>
+  </nav>
   <button id="keyToggle" aria-controls="settings" aria-expanded="false">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="5"/><path d="M12 12l9 9m-4-4 3-3m-1 5 3-3"/></svg>
-    <span id="keyText">Add API key</span><span class="arrow" aria-hidden="true"></span>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M9.4 4.6 10 2h4l.6 2.6 2.1 1.2 2.6-.8 2 3.5-2 1.9v3.2l2 1.9-2 3.5-2.6-.8-2.1 1.2L14 22h-4l-.6-2.6-2.1-1.2-2.6.8-2-3.5 2-1.9v-3.2l-2-1.9L4.7 5l2.6.8z"/></svg>
+    Settings <span class="arrow" aria-hidden="true"></span>
   </button>
 </header>
 <main>
@@ -25,8 +29,9 @@
     <div class="row space"><h2>API key settings</h2><button class="link" id="done">Done</button></div>
     <div class="row space keyLabel">
       <label for="key">Spamhaus API key</label>
-      <a id="getKey" href="https://auth.spamhaus.org/account" target="_blank" rel="noopener noreferrer">Create key ↗</a>
+      <span class="keystate" id="keyText">Not configured</span>
     </div>
+    <div class="row keylinks"><a href="https://auth.spamhaus.org/" target="_blank" rel="noopener noreferrer">Create account ↗</a> <a href="https://auth.spamhaus.org/account" target="_blank" rel="noopener noreferrer">Get API key ↗</a></div>
     <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key here">
     <label class="choice"><input type="checkbox" id="remember">Remember on this device</label>
     <small>Only use this option on a trusted computer.</small>
@@ -34,11 +39,27 @@
       <button class="primary" id="save">Use key</button><button class="danger" id="forget">Forget key</button>
     </div>
     <small id="keyInfo" role="status"></small>
-    <hr>
-    <div class="row"><button id="check">Check API</button><small id="lookup" role="status">Enter a key to check access.</small></div>
+    <div class="row checkline"><button id="check">Check API</button><small id="lookup" role="status"></small></div>
     <hr>
     <label class="choice"><input type="checkbox" id="ok" autocomplete="off"><span>I accept the <a href="https://submit.spamhaus.org/terms-conditions/" target="_blank" rel="noopener noreferrer">Spamhaus terms</a></span></label>
     <small id="termsInfo" role="status">Your choice is remembered in this browser profile.</small>
+    <hr class="divider">
+    <div class="row space keyLabel">
+      <label for="orgKey">Spam.org API key <span>· Optional</span></label>
+      <span class="keystate" id="orgKeyText">Not configured</span>
+    </div>
+    <div class="row keylinks"><a href="https://spam.org/register" target="_blank" rel="noopener noreferrer">Create account ↗</a> <a href="https://www.spam.org/api" target="_blank" rel="noopener noreferrer">Get API key ↗</a></div>
+    <input id="orgKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key here">
+    <label class="choice"><input type="checkbox" id="orgRemember">Remember on this device</label>
+    <small>Only use this option on a trusted computer.</small>
+    <div class="pair keyActions">
+      <button class="primary" id="orgSave">Use key</button><button class="danger" id="orgForget">Forget key</button>
+    </div>
+    <small id="orgKeyInfo" role="status"></small>
+    <div class="row checkline"><button id="orgCheck">Check API</button><small id="orgLookup" role="status"></small></div>
+    <hr>
+    <label class="choice"><input type="checkbox" id="orgOk" autocomplete="off"><span>I accept the <a href="https://spam.org/tos" target="_blank" rel="noopener noreferrer">Spam.org terms</a> and acknowledge the <a href="https://www.spam.org/privacy" target="_blank" rel="noopener noreferrer">privacy policy</a></span></label>
+    <small id="orgTermsInfo" role="status">Your choice is remembered in this browser profile.</small>
   </section>
 
   <div class="pair">
@@ -89,18 +110,22 @@
     <h2>Review queue <span id="count">0</span></h2><button id="clear">Clear all</button>
   </div>
   <div class="stats" aria-live="polite" aria-atomic="true">
-    <span class="pending"><b id="pending">0</b> Pending</span>
-    <span class="submitted" title="Includes already reported messages"><b id="submitted">0</b> Submitted</span>
-    <span class="failed"><b id="failed">0</b> Failed</span>
+    <button id="jumppending" class="pending"><b id="pending">0</b> Pending</button>
+    <button id="jumpsubmitted" class="submitted" title="Includes already reported messages"><b id="submitted">0</b> Submitted</button>
+    <button id="jumpfailed" class="failed"><b id="failed">0</b> Failed</button>
   </div>
   <div id="list"></div>
   <div id="empty">No messages added yet</div>
   <fieldset id="controls">
-    <label for="reason">Reason for all pending reports</label>
-    <textarea id="reason" rows="2" maxlength="3999" spellcheck="false">I received this unsolicited email and suspect it is spam.</textarea>
-    <p>Spamhaus receives the entire original, including addresses, links and embedded attachments. Skip sensitive mail. Mailbox contents stay unchanged.</p>
+    <div id="reasonArea">
+      <label for="reason">Reason for all pending Spamhaus reports</label>
+      <textarea id="reason" rows="2" maxlength="3999" spellcheck="false">I received this unsolicited email and suspect it is spam.</textarea>
+    </div>
+    <small id="orgReason" hidden></small>
+    <p id="privacy">Spamhaus receives the entire original, including addresses, links and embedded attachments. Skip sensitive mail. Mailbox contents stay unchanged.</p>
   </fieldset>
   <button id="reviewTerms" class="link" hidden>Review terms in settings</button>
+  <progress id="progress" hidden aria-label="Batch progress"></progress>
   <button id="send" class="primary" disabled>Send to Spamhaus</button>
   <button id="stop" hidden>Stop after current report</button>
   <footer>Independent extension · Close this window to clear the queue.</footer>
@@ -108,8 +133,22 @@
 <dialog id="confirm" aria-labelledby="confirmTitle" aria-describedby="confirmText">
   <h2 id="confirmTitle">Submit reports?</h2>
   <p id="confirmText"></p>
-  <p>Check the <a href="https://submit.spamhaus.org/terms-conditions/" target="_blank" rel="noopener noreferrer">current Spamhaus terms</a>. By confirming, you agree to them and confirm that you reviewed these messages and have permission to share them.</p>
+  <table>
+    <thead><tr><th>Service</th><th>New</th><th>Retries</th><th>Total</th></tr></thead>
+    <tbody>
+      <tr id="hausLine"><th>Spamhaus</th><td id="hausNew"></td><td id="hausRetry"></td><td id="hausTotal"></td></tr>
+      <tr id="orgLine"><th>Spam.org</th><td id="orgNew"></td><td id="orgRetry"></td><td id="orgTotal"></td></tr>
+    </tbody>
+  </table>
+  <p id="dependencies" hidden></p>
+  <p id="warning"></p>
+  <p>By confirming, you agree to the <a href="https://submit.spamhaus.org/terms-conditions/" target="_blank" rel="noopener noreferrer">Spamhaus terms</a><span id="orgConsent" hidden> and <a href="https://spam.org/tos" target="_blank" rel="noopener noreferrer">Spam.org terms</a></span> and confirm you reviewed the messages and have permission to share them.</p>
   <div class="row"><button id="cancelSend" autofocus>Cancel</button><button class="primary" id="confirmSend">Confirm submission</button></div>
+</dialog>
+<dialog id="clearDialog" aria-labelledby="clearTitle">
+  <h2 id="clearTitle">Clear the review queue?</h2>
+  <p id="clearText"></p>
+  <div class="row"><button id="keep" autofocus>Cancel</button><button id="clearConfirm" class="danger">Clear all</button></div>
 </dialog>
 </body>
 </html>

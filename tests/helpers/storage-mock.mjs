@@ -13,15 +13,15 @@ export function setupStorage(){
    transaction(){
     if(!created)throw Error('No store');
     const tx={objectStore:()=>({
-     get:()=>({result:structuredClone(state.record)}),
-     put:value=>{
+     get:key=>({result:structuredClone(key==='spamhaus'?state.record:state.orgRecord)}),
+     put:(value,key)=>{
       if(state.failWrite)throw Error('Write failed');
-      state.record=structuredClone(value);
+      state[key==='spamhaus'?'record':'orgRecord']=structuredClone(value);
       return {};
      },
-     delete:()=>{
+     delete:key=>{
       if(state.failDelete)throw Error('Delete failed');
-      state.record=undefined;
+      state[key==='spamhaus'?'record':'orgRecord']=undefined;
       return {};
      }
     })};

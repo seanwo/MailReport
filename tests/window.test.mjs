@@ -16,7 +16,7 @@ class Element{
   focus(){global.document.activeElement=this}
   setAttribute(k,v){this.attributes[k]=v}
   showModal(){this.open=true}
-  close(value){this.returnValue=value;this.open=false;this.onclose()}
+  close(value){this.returnValue=value;this.open=false;this.onclose?.()}
 }
 function profile(){
   const state=setupStorage();
@@ -44,7 +44,20 @@ async function launch(state=profile()){
   const ctx={els,state,posts:[],checks:0,answers:[],denied:false};
   chrome.runtime.id='local-test';
   chrome.runtime.onMessage.addListener=fn=>{ctx.listener=fn};
+  ctx.orgPosts=[];
+  ctx.orgAnswers=[];
+  ctx.permissions=[];
+  chrome.permissions={
+    request:async access=>{ctx.permissions.push(access);return !ctx.refuse},
+    contains:async()=>!ctx.refuse
+  };
   global.fetch=async(url,opts)=>{
+    if(url==='https://api.spam.org/v1/report'){
+      ctx.orgPosts.push({body:opts.body,auth:opts.headers.Authorization});
+      if(!opts.body)return Response.json({success:false,message:'Empty request body. Post the raw message with Content-Type: message/rfc822.'},{status:400});
+      const status=ctx.orgAnswers.shift()||200;
+      return Response.json({success:status===200,results:{duplicate:false,report_id:'mock',hash:'abc'}},{status});
+    }
     if(url.endsWith('/lookup/threats-types')){
       ctx.checks++;
       assert.equal(opts.body,undefined);
@@ -178,6 +191,8 @@ test('newest first, duplicate protection and prior submissions never sent again'
   els.list.children[0].children[0].children[1].onclick();
   counts(els,1,0,1,0);
   els.clear.onclick();
+  assert.equal(els.clearDialog.open,true);
+  els.clearConfirm.onclick();
   counts(els,0,0,0,0);assert.equal(els.ok.checked,true);
 });
 
@@ -185,12 +200,12 @@ test('failed batch stops, retains error, counts retries, and does not resend suc
   const ctx=await ready(),{els}=ctx;
   ctx.add('Already done');await ctx.send();
   ctx.add('Older');ctx.add('Newest');
-  ctx.answers.push(400);
+  ctx.answers.push(429);
   await ctx.send();
   counts(els,3,1,1,1);
   assert.equal(badge(els.list.children[0]),'Spamhaus · Failed');
-  assert.match(els.notice.textContent,/HTTP 400/);
-  assert.equal(els.send.textContent,'Send 2 reports to Spamhaus');
+  assert.match(els.notice.textContent,/Rate limited/);
+  assert.equal(els.send.textContent,'Send pending and retry failed reports');
   await ctx.send();
   assert.match(els.confirmText.textContent,/1 failed report/);
   assert.deepEqual(ctx.posts,['Already done','Newest','Newest','Older'].map(source));
@@ -299,6 +314,8 @@ test('SpamCop controls work without API key or terms and stay independent of Spa
   ctx.add('Next');
   await els.list.children[0].children.at(-1).children[0].onclick();
   els.clear.onclick();
+  assert.equal(els.clearDialog.open,true);
+  els.clearConfirm.onclick();
   assert.equal(listeners.size,0);
 });
 
@@ -312,4 +329,239 @@ test('large SpamCop source remains eligible for Spamhaus',async()=>{
   assert.equal(els.send.disabled,false);
   await ctx.send();
   assert.equal(ctx.posts[0],source()+'A'.repeat(50000));
+});
+
+const orgLine=card=>card.children.find(el=>el.className==='orgrow');
+const checkbox=card=>orgLine(card).children[0].children[0];
+const original=name=>source(name)+' Additional content for the minimum message size.';
+function addOrg(ctx,name){
+  const {els}=ctx;
+  els.paste.value=original(name);
+  els.add.onclick();
+  const card=els.list.children[0];
+  const box=checkbox(card);
+  assert.equal(box.disabled,false);
+  assert.equal(box.checked,false);
+  box.checked=true;
+  box.onchange();
+  return card;
+}
+async function enableOrg(ctx){
+  const {els}=ctx;
+  els.orgKey.value='org-only';
+  await els.orgSave.onclick();
+  els.orgOk.checked=true;
+  await els.orgOk.onchange();
+}
+test('Spam.org is optional, default off, disabled and unchecked without a key or acceptance',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  els.paste.value=original('First');els.add.onclick();
+  const card=els.list.children[0],box=checkbox(card);
+  assert.equal(box.disabled,true);
+  assert.equal(box.checked,false);
+  assert.equal(orgLine(card).children[2].hidden,false);
+  orgLine(card).children[2].onclick();
+  assert.equal(document.activeElement,els.orgKey);
+  els.orgKey.value='org-only';
+  els.orgKey.oninput();
+  assert.equal(els.orgCheck.disabled,false);
+  await els.orgCheck.onclick();
+  assert.deepEqual(ctx.orgPosts,[{body:'',auth:'Bearer org-only'}]);
+  assert.equal(els.orgLookup.className,'ok');
+  assert.equal(box.disabled,true);
+  assert.equal(ctx.state.session.spamorgApiKey,undefined);
+  await els.orgSave.onclick();
+  assert.equal(box.disabled,true);
+  els.orgOk.checked=true;await els.orgOk.onchange();
+  assert.equal(box.disabled,false);
+  assert.equal(box.checked,false);
+  box.checked=true;box.onchange();
+  els.orgOk.checked=false;await els.orgOk.onchange();
+  assert.equal(box.checked,false);
+  assert.equal(box.disabled,true);
+  els.orgOk.checked=true;await els.orgOk.onchange();
+  assert.equal(box.checked,false);
+  box.checked=true;box.onchange();
+  await els.orgForget.onclick();
+  assert.equal(box.disabled,true);
+  assert.equal(box.checked,false);
+  assert.deepEqual(ctx.state.session,{apiKey:'demo'});
+  await ctx.send();
+  assert.equal(ctx.orgPosts.length,1);
+  await enableOrg(ctx);
+  assert.equal(box.disabled,true);
+  assert.equal(box.checked,false);
+});
+test('optional access denial blocks only Spam.org and no credentials leave the device',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  ctx.refuse=true;
+  await enableOrg(ctx);
+  await els.orgCheck.onclick();
+  assert.deepEqual(ctx.permissions[0],{origins:['https://api.spam.org/*']});
+  assert.equal(ctx.orgPosts.length,0);
+  assert.equal(ctx.state.session.spamorgApiKey,undefined);
+  ctx.add('Spamhaus only');
+  await ctx.send();
+  assert.equal(ctx.posts.length,1);
+});
+test('Spamhaus failure gates Spam.org, 208 permits the selected second step, retries never repeat either success',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  await enableOrg(ctx);
+  const card=addOrg(ctx,'A');
+  ctx.answers.push(400,208);
+  await ctx.send(false);
+  assert.equal(ctx.posts.length,0);
+  assert.equal(ctx.orgPosts.length,0);
+  await ctx.send();
+  counts(els,1,0,0,1);
+  assert.equal(ctx.orgPosts.length,0);
+  assert.equal(orgLine(card).children[1].textContent,'Waiting for Spamhaus');
+  ctx.orgAnswers.push(400);
+  await ctx.send();
+  assert.equal(els.hausRetry.textContent,'1');
+  assert.equal(els.orgNew.textContent,'1');
+  assert.equal(badge(card),'Spamhaus · Already reported');
+  assert.equal(checkbox(card).disabled,true);
+  assert.equal(checkbox(card).checked,true);
+  assert.equal(els.send.textContent,'Retry 1 failed report');
+  assert.equal(els.reasonArea.hidden,true);
+  els.reason.value='';
+  await ctx.send();
+  assert.equal(ctx.checks,2);
+  assert.equal(ctx.posts.length,2);
+  assert.deepEqual(ctx.orgPosts,Array(2).fill({body:original('A'),auth:'Bearer org-only'}));
+  counts(els,1,0,1,0);
+  assert.equal(els.send.disabled,true);
+});
+test('paused retries survive key removal, new reports, restoring access and a mixed batch',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  await enableOrg(ctx);
+  const first=addOrg(ctx,'First');
+  ctx.orgAnswers.push(429);
+  await ctx.send();
+  await els.orgForget.onclick();
+  assert.equal(checkbox(first).checked,false);
+  assert.equal(checkbox(first).disabled,true);
+  assert.equal(els.send.disabled,true);
+  ctx.add('Second');await ctx.send();
+  assert.equal(ctx.orgPosts.length,1);
+  counts(els,2,0,1,1);
+  await enableOrg(ctx);
+  assert.equal(checkbox(first).checked,true);
+  addOrg(ctx,'Third');
+  assert.equal(els.send.textContent,'Send pending and retry failed reports');
+  await ctx.send();
+  assert.equal(els.hausNew.textContent,'1');
+  assert.equal(els.orgNew.textContent,'1');
+  assert.equal(els.orgRetry.textContent,'1');
+  assert.deepEqual(ctx.posts,[original('First'),source('Second'),original('Third')]);
+  assert.deepEqual(ctx.orgPosts.map(p=>p.body),['First','Third','First'].map(original));
+  counts(els,3,0,3,0);
+});
+test('new arrivals during confirmation and sending stay out of that batch',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  await enableOrg(ctx);
+  addOrg(ctx,'Original');
+  const pending=els.send.onclick();
+  await ctx.capture({raw:original('After dialog')});
+  const mock=global.fetch;
+  global.fetch=async(url,opts)=>{
+    if(url.endsWith('/add/email'))await ctx.capture({raw:original('During send')});
+    return mock(url,opts);
+  };
+  els.confirmSend.onclick();
+  await pending;
+  counts(els,3,2,1,0);
+  assert.deepEqual(ctx.posts,[original('Original')]);
+  assert.equal(ctx.orgPosts.length,1);
+});
+test('a new Spamhaus lookup failure cannot block previously accepted Spam.org retries',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  await enableOrg(ctx);
+  addOrg(ctx,'Accepted');
+  ctx.orgAnswers.push(400);
+  await ctx.send();
+  addOrg(ctx,'New');
+  ctx.denied=true;
+  await ctx.send();
+  counts(els,2,1,1,0);
+  assert.deepEqual(ctx.posts,[original('Accepted')]);
+  assert.deepEqual(ctx.orgPosts.map(p=>p.body),[original('Accepted'),original('Accepted')]);
+});
+test('stopping between services leaves only the selected second step to complete',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  await enableOrg(ctx);
+  addOrg(ctx,'One');
+  const fetchMock=global.fetch;
+  global.fetch=async(url,opts)=>{
+    if(url.endsWith('/add/email'))els.stop.onclick();
+    return fetchMock(url,opts);
+  };
+  await ctx.send();
+  counts(els,1,1,0,0);
+  assert.equal(ctx.orgPosts.length,0);
+  await ctx.send();
+  assert.equal(ctx.posts.length,1);
+  assert.equal(ctx.orgPosts.length,1);
+  counts(els,1,0,1,0);
+});
+test('one bad original waits while an unrelated message completes both steps',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  await enableOrg(ctx);
+  addOrg(ctx,'Good');
+  const rejected=addOrg(ctx,'Bad');
+  ctx.answers.push(400);
+  await ctx.send();
+  assert.equal(orgLine(rejected).children[1].textContent,'Waiting for Spamhaus');
+  assert.deepEqual(ctx.orgPosts.map(p=>p.body),[original('Good')]);
+  counts(els,2,0,1,1);
+  await ctx.send();
+  assert.deepEqual(ctx.posts,['Bad','Good','Bad'].map(original));
+  assert.deepEqual(ctx.orgPosts.map(p=>p.body),['Good','Bad'].map(original));
+  counts(els,2,0,2,0);
+});
+
+test('saved optional key, permissions and terms restore independently without restoring messages',async()=>{
+  const ctx=await ready(),{els,state}=ctx;
+  els.orgRemember.checked=true;
+  await enableOrg(ctx);
+  addOrg(ctx,'Test');
+  const reopened=await launch(state);
+  counts(reopened.els,0,0,0,0);
+  assert.equal(reopened.els.orgKeyText.textContent,'Key saved');
+  assert.equal(reopened.els.orgOk.checked,true);
+  assert.equal(reopened.els.orgRemember.checked,true);
+  addOrg(reopened,'Another');
+  await reopened.els.forget.onclick();
+  assert.equal(checkbox(reopened.els.list.children[0]).checked,false);
+  assert.equal(reopened.els.send.disabled,true);
+  assert.equal(reopened.els.orgKeyText.textContent,'Key saved');
+});
+
+test('clear confirmation protects a message captured after opening the dialog',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  ctx.add('First');
+  els.clear.onclick();
+  await ctx.capture({raw:original('Second')});
+  els.clearConfirm.onclick();
+  counts(els,2,2,0,0);
+});
+
+test('both service links and credentials are distinct and the wire-up has no duplicate controls',()=>{
+  const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
+  assert.equal(new Set(ids).size,ids.length);
+  for(const [,ref] of html.matchAll(/(?:for|aria-controls|aria-labelledby|aria-describedby)="([^"]+)"/g)){
+    assert.ok(ids.includes(ref),ref);
+  }
+  for(const [,tag] of html.matchAll(/(<a\s+[^>]*>)/g)){
+    assert.match(tag,/href="https:\/\//);
+    assert.match(tag,/target="_blank" rel="noopener noreferrer"/);
+  }
+  assert.ok(html.includes('https://www.spam.org/complaints?f=mine'));
+  const settings=html.split('id="settings"')[1].split('</section>')[0];
+  for(const id of ['orgKey','orgCheck','orgOk','orgRemember','orgForget','orgSave']){
+    assert.ok(settings.includes('id="'+id+'"'));
+  }
+  const manifest=JSON.parse(fs.readFileSync(new URL('../extension/manifest.json',import.meta.url)));
+  assert.match(manifest.content_security_policy.extension_pages,/connect-src https:\/\/submit.spamhaus.org https:\/\/api.spam.org;/);
 });

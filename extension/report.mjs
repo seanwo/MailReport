@@ -1,43 +1,53 @@
 import {spamCopTab} from './spamcop.mjs';
-import {readKey,saveKey,forgetKey} from './keys.mjs';
-import {inspect,readFile,visibleSource,checkApi,submit} from './core.mjs';
+import {readKey} from './keys.mjs';
+import {inspect,readFile,visibleSource,submit} from './core.mjs';
+import {submitOrg,orgAccess,orgReason} from './spamorg.mjs';
+import {plan,status as messageStatus,buttonLabel} from './queue.mjs';
+import {keyPanel} from './settings.mjs';
 
 const $ = id => document.getElementById(id);
 const rows = [];
-let busy = true, stop = false, hasKey = false, remembered = false, storageError = false;
-let savingTerms = false;
-const outstanding = () => rows.filter(r => r.status !== 'submitted');
+let busy=true, stop=false, sending=false, imports=0;
+const haus=keyPanel('spamhaus',run,refresh);
+const org=keyPanel('spamorg',run,refresh);
+const defaultPrivacy=$('privacy').textContent;
+const orgWarning='Spam.org may share the original with complaint recipients, potentially including the sender. The subject may become public.';
+const canUseOrg=()=>haus.ready()&&org.ready();
+const total=counts=>counts.fresh+counts.retry;
+const plural=(n,word)=>n+' '+word+(n===1?'':'s');
 
 function notice(message, tone=''){
   $('notice').className = tone;
   $('notice').textContent = message;
 }
+async function run(task){
+  if(busy)return;
+  busy=true;
+  refresh();
+  try{await task()}finally{busy=false;refresh()}
+}
 function refresh(){
-  const total = rows.length;
-  const n = outstanding().length;
-  const failed = rows.filter(r => r.status === 'failed').length;
-  $('count').textContent = String(total);
-  $('pending').textContent = String(n-failed);
-  $('submitted').textContent = String(total-n);
-  $('failed').textContent = String(failed);
-  $('empty').hidden = !!total;
-  $('controls').disabled = busy;
-  for(const el of document.querySelectorAll('main button:not(#send,#stop,.scbutton), #keyToggle, #key, #paste, #files, #remember')){
-    el.disabled = busy;
-  }
-  $('ok').disabled = busy || savingTerms;
-  $('clear').disabled = busy || !total;
-  $('forget').disabled = busy || (!hasKey && !storageError);
-  $('check').disabled = busy || !hasKey;
-  $('keyText').textContent = hasKey ? (remembered ? 'Key saved' : 'Key in session') : 'Add API key';
-  $('reviewTerms').hidden = !n || !hasKey || $('ok').checked || !$('settings').hidden;
-  let label = 'Send to Spamhaus';
-  if(total && !n) label = 'All reports submitted';
-  else if(n && !hasKey) label = 'Add API key in settings';
-  else if(n && !$('ok').checked) label = 'Accept terms in settings';
-  else if(n) label = 'Send '+n+' report'+(n===1?'':'s')+' to Spamhaus';
-  $('send').textContent = busy ? 'Working…' : label;
-  $('send').disabled = busy || savingTerms || !n || !hasKey || !$('ok').checked || !$('reason').value.trim();
+  for(const row of rows)row.draw();
+  const batch=plan(rows,canUseOrg());
+  $('count').textContent=String(rows.length);
+  for(const [name,n] of Object.entries(batch.counts))$(name).textContent=String(n);
+  $('empty').hidden=!!rows.length;
+  $('controls').disabled=busy;
+  $('keyToggle').disabled=$('done').disabled=busy;
+  $('clear').disabled=busy||!!imports||!rows.length;
+  haus.update(busy);
+  org.update(busy);
+  const needsHaus=!!total(batch.haus),needsOrg=!!total(batch.org);
+  $('reasonArea').hidden=!!rows.length&&!needsHaus;
+  $('orgReason').hidden=!needsOrg;
+  $('orgReason').textContent='Spam.org reports use “'+orgReason+'”.';
+  $('privacy').textContent=needsOrg?
+    (needsHaus?'Spamhaus and, when selected, Spam.org receive the complete original email. ':'Spam.org receives the complete original email. ')+orgWarning+' Skip sensitive mail.':
+    rows.length&&!needsHaus?'Mailbox contents stay unchanged.':defaultPrivacy;
+  $('reviewTerms').hidden=busy||!$('settings').hidden||(!batch.work.length&&!batch.paused)||(haus.ready()&&!batch.paused);
+  $('reviewTerms').textContent=haus.ready()?'Review Spam.org settings to resume paused reports':'Review Spamhaus settings';
+  $('send').textContent=sending?'Submitting reports…':busy?'Working…':buttonLabel(batch);
+  $('send').disabled=busy||!!imports||!batch.work.length||!haus.ready()||(needsHaus&&!$('reason').value.trim());
 }
 
 function panel(button,section,open){
@@ -46,47 +56,27 @@ function panel(button,section,open){
 }
 function settings(open){
   panel('keyToggle','settings',open);
-  $('key').value = '';
-  $('remember').checked = remembered;
+  haus.resetInput();
+  org.resetInput();
   refresh();
 }
+const menu=open=>panel('dashToggle','dashMenu',open);
+$('dashToggle').onclick=()=>menu($('dashMenu').hidden);
+document.onclick=e=>{if(!e.target.closest?.('#dashToggle'))menu(false)};
+document.onkeydown=e=>{
+  if(e.key==='Escape'&&!$('dashMenu').hidden){menu(false);$('dashToggle').focus()}
+};
 $('keyToggle').onclick = () => settings($('settings').hidden);
 $('done').onclick = () => {
   settings(false);
   $('keyToggle').focus();
 };
-$('reviewTerms').onclick = () => {
-  settings(true);
-  $('ok').focus();
-};
-
-// Remember the user's explicit preference only. Sharing a batch still requires confirmation.
-const termsId = 'spamhausTermsAccepted';
-async function restoreTerms(){
-  $('ok').checked = false;
-  try{
-    const choice = await chrome.storage.local.get(termsId);
-    $('ok').checked = choice[termsId] === true;
-  }catch{
-    $('termsInfo').textContent = 'Could not read this preference. Check the terms again.';
-  }
+function configure(){
+  if(busy)return;
+  if($('settings').hidden)settings(true);
+  (haus.ready()?org:haus).focus();
 }
-$('ok').onchange = async () => {
-  savingTerms = true;
-  refresh();
-  try{
-    if($('ok').checked) await chrome.storage.local.set({[termsId]:true});
-    else await chrome.storage.local.remove(termsId);
-    $('termsInfo').className = '';
-    $('termsInfo').textContent = $('ok').checked ? 'Remembered in this browser profile.' : 'Acceptance cleared.';
-  }catch{
-    $('termsInfo').className = 'error';
-    $('termsInfo').textContent = 'Could not save this change. Your choice only applies to this window.';
-  }finally{
-    savingTerms = false;
-    refresh();
-  }
-};
+$('reviewTerms').onclick=configure;
 
 function add(raw){
   const row = inspect(raw);
@@ -117,14 +107,59 @@ function add(raw){
   const pre = part('pre','',details);
   details.ontoggle = () => { pre.textContent = details.open ? row.raw : ''; };
   const error = part('small','',card,'errorText');
-  row.show = (status,label,detail='') => {
-    row.status = status;
-    card.className = status;
-    badge.textContent = 'Spamhaus · '+label;
-    error.textContent = detail;
-    error.hidden = !detail;
+  const line=part('div','',card,'orgrow');
+  const choice=part('label','',line,'choice');
+  const select=part('input','',choice);
+  select.type='checkbox';
+  part('span','Also submit to Spam.org',choice);
+  const hint=part('span','',line,'orghint');
+  const config=part('button','Configure API key',line,'link');
+  config.onclick=configure;
+  const orgError=part('small','',card,'errorText');
+  row.haus='pending';
+  row.org=null;
+  row.hausLabel='Pending';
+  const tooSmall=row.bytes<100;
+  select.onchange=()=>{
+    if(!busy&&canUseOrg()&&!tooSmall&&row.haus!=='submitted'){
+      row.org=select.checked?'pending':null;
+    }
+    refresh();
   };
-  row.show('pending','Pending');
+  row.draw=()=>{
+    remove.disabled=busy;
+    card.className=row.haus;
+    badge.textContent='Spamhaus · '+row.hausLabel;
+    error.textContent=row.hausError||'';
+    error.hidden=!row.hausError;
+    const locked=row.haus==='submitted';
+    const enabled=canUseOrg()&&!tooSmall;
+    // Clear uncommitted selections on loss of consent or key. Retain the
+    // second step for an already accepted message, but pause its delivery.
+    if(!enabled&&!locked&&!sending)row.org=null;
+    select.disabled=busy||locked||!enabled;
+    select.checked=!!row.org&&(enabled||row.org==='submitted');
+    config.hidden=locked||tooSmall||enabled;
+    config.disabled=busy;
+    config.textContent=haus.hasKey()&&org.hasKey()?'Review settings':'Configure API key';
+    hint.hidden=!config.hidden;
+    hint.className='orghint';
+    hint.textContent=tooSmall?'Minimum 100 bytes':locked?'Not selected':'Optional';
+    if(row.org){
+      hint.hidden=false;
+      hint.className='badge '+row.org;
+      hint.textContent='Spam.org · '+(row.orgLabel||'Pending');
+      if(!enabled&&row.org!=='submitted'){
+        hint.className='badge waiting';
+        hint.textContent='Spam.org · Paused';
+      }else if(row.haus==='failed'||row.hausLabel==='Sending…'){
+        hint.className='badge waiting';
+        hint.textContent='Waiting for Spamhaus';
+      }
+    }
+    orgError.textContent=row.orgError||'';
+    orgError.hidden=!row.orgError||!enabled;
+  };
 
   const sc = part('div','',card,'scrow');
   const prepare = part('button','',sc,'scbutton');
@@ -146,17 +181,17 @@ function add(raw){
     status.textContent = state.message;
   });
   prepare.onclick = row.spamCop.open;
+  row.card=card;
   rows.unshift(row);
   $('list').prepend(card);
+  $('list').scrollTop=0;
   refresh();
 }
 
 async function capture(id){
   if(!id) return;
-  if(busy){notice('Wait for the current operation to finish, then try again.');return}
   try{
     const [{result}] = await chrome.scripting.executeScript({target:{tabId:id},func:visibleSource});
-    if(busy) return;
     if(result?.large) throw Error('This message exceeds 150 KB.');
     if(!result?.raw){
       notice(result?.headersOnly
@@ -165,87 +200,12 @@ async function capture(id){
       return;
     }
     add(result.raw);
-    notice('Added to review. Nothing has been sent.','ok');
+    notice('Added to review for the next submission.','ok');
   }catch(e){if(!busy)notice(e.message || 'Capture failed. Try a .eml file.','error')}
 }
 chrome.runtime.onMessage.addListener((msg,sender)=>{
   if(sender.id===chrome.runtime.id && Number.isInteger(msg.capture)) void capture(msg.capture);
 });
-
-function keyState(present,persistent){
-  hasKey = present;
-  remembered = persistent;
-  storageError = false;
-  $('remember').checked = remembered;
-  $('key').value = '';
-  $('key').placeholder = present ? 'Blank keeps current key' : 'Paste your key here';
-  $('lookup').className = '';
-  $('lookup').textContent = present ? 'Check email categories without sending mail.' : 'Enter a key to check access.';
-}
-async function loadKeyState(){
-  try{
-    const saved = await readKey();
-    keyState(!!saved.apiKey,saved.remember);
-  }catch{
-    keyState(false,false);
-    storageError = true;
-    $('keyInfo').textContent = 'Could not read key storage. Use Forget key to clear it, then enter your key again.';
-  }
-}
-$('save').onclick = async () => {
-  if(busy) return;
-  const input = $('key').value.trim(), persistent = $('remember').checked;
-  if((!input&&!hasKey)||(input&&!/^[!-~]+$/.test(input))){
-    $('keyInfo').textContent = 'Paste only the token, without spaces or Bearer.';
-    return;
-  }
-  busy = true;
-  refresh();
-  try{
-    const apiKey = input || (await readKey()).apiKey;
-    await saveKey(apiKey,persistent);
-    keyState(true,persistent);
-    $('keyInfo').textContent = persistent ? 'Key saved in this browser profile.' : 'Key available for this session only.';
-  }catch{
-    await loadKeyState();
-    $('keyInfo').textContent = 'Could not save this change. Check the key status and try again.';
-  }finally{busy=false;refresh()}
-};
-$('forget').onclick = async () => {
-  if(busy)return;
-  busy=true;
-  refresh();
-  try{
-    await forgetKey();
-    keyState(false,false);
-    $('keyInfo').textContent = 'Key removed from this profile.';
-    notice('');
-  }catch{
-    await loadKeyState();
-    storageError = true;
-    $('keyInfo').textContent = 'Removal incomplete. Try Forget key again.';
-  }finally{busy=false;refresh()}
-};
-async function lookup(key){
-  $('lookup').className = '';
-  $('lookup').textContent = 'Checking email categories…';
-  const result = await checkApi(key);
-  $('lookup').className = result.category ? 'ok' : 'error';
-  $('lookup').textContent = result.category ? '✓ Connected · Category: '+result.category : result.label;
-  return result.category;
-}
-$('check').onclick = async () => {
-  if(busy)return;
-  busy=true;
-  refresh();
-  try{
-    const {apiKey} = await readKey();
-    await lookup(apiKey);
-  }catch{
-    $('lookup').className = 'error';
-    $('lookup').textContent = 'Could not check the key. No email sent.';
-  }finally{busy=false;refresh()}
-};
 
 function pastePanel(open){
   panel('pasteToggle','pastePanel',open);
@@ -272,15 +232,31 @@ $('add').onclick = () => {
   }catch(e){notice(e.message,'error')}
 };
 document.onpaste = e => {
-  if(busy || e.target?.closest?.('input,textarea,[contenteditable],dialog'))return;
+  if(e.target?.closest?.('input,textarea,[contenteditable],dialog'))return;
   const text=e.clipboardData?.getData('text/plain');
   if(!text)return;
   e.preventDefault();
-  try{add(text);notice('Added to review. Nothing has been sent.','ok')}
+  try{add(text);notice('Added to review for the next submission.','ok')}
   catch(e){notice(e.message,'error')}
 };
+for(const state of ['pending','submitted','failed']){
+  $('jump'+state).onclick=()=>{
+    const row=rows.find(item=>messageStatus(item)===state);
+    row?.card.scrollIntoView({block:'nearest'});
+  };
+}
+let clearCount=0;
 $('clear').onclick = () => {
-  if(busy)return;
+  if(busy||imports||!rows.length)return;
+  clearCount=rows.length;
+  $('clearText').textContent='Remove '+plural(rows.length,'message')+' and any outstanding retries? This will not undo reports already sent.';
+  $('clearDialog').showModal();
+};
+$('keep').onclick=()=>$('clearDialog').close();
+$('clearConfirm').onclick=()=>{
+  $('clearDialog').close();
+  if(busy||imports)return;
+  if(clearCount!==rows.length){notice('Queue changed. Review the new messages before clearing.');return}
   for(const row of rows)row.spamCop.dispose();
   rows.length=0;
   $('list').replaceChildren();
@@ -290,8 +266,8 @@ $('clear').onclick = () => {
 };
 $('choose').onclick = () => $('files').click();
 async function load(files){
-  if(busy||!files.length)return;
-  busy=true;
+  if(!files.length)return;
+  imports++;
   refresh();
   const errors=[];
   try{
@@ -300,7 +276,7 @@ async function load(files){
     }
     if(!errors.length)panel('fileToggle','filePanel',false);
     notice(errors.join('\n'),'error');
-  }finally{busy=false;refresh()}
+  }finally{imports--;refresh()}
 }
 $('files').onchange = () => {
   const files=Array.from($('files').files);
@@ -319,10 +295,29 @@ $('stop').onclick = () => {stop=true;$('stop').disabled=true};
 
 function confirmBatch(batch){
   const dialog=$('confirm');
-  const retry=batch.filter(r=>r.status==='failed').length;
-  $('confirmTitle').textContent='Submit '+batch.length+' report'+(batch.length===1?'':'s')+'?';
-  $('confirmText').textContent='Spamhaus will receive the complete messages. This cannot be undone.'+
-    (retry?' Includes '+retry+' failed '+(retry===1?'report':'reports')+' for retry. Check the dashboard first if delivery was uncertain.':'');
+  const n=batch.work.length;
+  const hasOrg=!!total(batch.org);
+  $('confirmTitle').textContent=batch.retries?buttonLabel(batch)+'?':'Submit reports?';
+  $('confirmText').textContent=plural(n,'message')+' to process.'+
+    (batch.retries?' Includes '+plural(batch.retries,'failed report')+' for retry. Check the dashboard first if delivery was uncertain.':'')+
+    (batch.counts.submitted?' Skipping '+plural(batch.counts.submitted,'completed message')+'.':'');
+  for(const name of ['haus','org']){
+    const counts=batch[name];
+    $(name+'Line').hidden=!total(counts);
+    $(name+'New').textContent=String(counts.fresh);
+    $(name+'Retry').textContent=String(counts.retry);
+    $(name+'Total').textContent=String(total(counts));
+  }
+  const notes=[];
+  if(batch.waiting)notes.push(plural(batch.waiting,'Spam.org report')+' will wait for Spamhaus to accept the corresponding message.');
+  if(batch.org.retry)notes.push('Spam.org retries skip Spamhaus.');
+  if(batch.paused)notes.push(plural(batch.paused,'Spam.org report')+' paused until settings are restored.');
+  $('dependencies').hidden=!notes.length;
+  $('dependencies').textContent=notes.join(' ');
+  $('orgConsent').hidden=!hasOrg;
+  $('warning').textContent='Each selected service receives the entire original, including addresses, links and attachments. This cannot be undone.'+
+    (hasOrg?' '+orgWarning+' Spam.org reason — '+orgReason+'.':'');
+  $('confirmSend').textContent=batch.retries===n?'Confirm retries':'Confirm submission';
   return new Promise(resolve=>{
     dialog.returnValue='';
     dialog.onclose=()=>resolve(dialog.returnValue==='send');
@@ -332,58 +327,104 @@ function confirmBatch(batch){
   });
 }
 
-$('send').onclick = async () => {
-  if(busy || savingTerms || !$('ok').checked || !hasKey || !$('reason').value.trim())return;
-  const batch=outstanding(), reason=$('reason').value;
-  if(!batch.length)return;
-  busy=true;
-  stop=false;
+async function attempt(row,service,send){
+  row[service+'Label']='Sending…';
+  row[service+'Error']='';
   refresh();
-  let active=null, attempted=0;
-  try{
-    if(!await confirmBatch(batch))return;
-    $('stop').hidden=batch.length<2;
-    $('stop').disabled=false;
-    const {apiKey}=await readKey();
-    if(!apiKey){
-      keyState(false,false);
-      settings(true);
-      notice('Please enter your key again.');
+  let result;
+  try{result=await send()}
+  catch{result={stop:true,label:'Delivery uncertain. Check the dashboard before retrying.'}}
+  row[service]=result.done?'submitted':'failed';
+  row[service+'Label']=result.done?result.label:'Failed';
+  row[service+'Error']=result.done?'':result.label;
+  refresh();
+  return result;
+}
+
+async function deliver(batch,reason){
+  const hausKey=(await readKey()).apiKey;
+  if(!hausKey){
+    await haus.load();
+    notice('Enter your Spamhaus key again. No email sent.','error');
+    return;
+  }
+  let orgKey;
+  if(total(batch.org)){
+    orgKey=(await readKey('spamorg')).apiKey;
+    if(!orgKey||!await chrome.permissions.contains(orgAccess)){
+      await org.load();
+      notice('Review the Spam.org key and site access in Settings. No email sent.','error');
       return;
     }
-    notice('Checking Spamhaus categories before sending…');
-    const category=await lookup(apiKey);
-    if(!category){notice($('lookup').textContent+' No email sent.','error');return}
-    for(const row of batch){
-      if(stop)break;
-      active=row;
-      notice('Keep this window open. Sending '+(++attempted)+' of '+batch.length+'…');
-      row.show('pending','Sending…');
-      refresh();
-      const result=await submit(apiKey,row.raw,reason,category);
-      if(result.done)row.show('submitted',result.label);
-      else row.show('failed','Failed',result.label);
-      active=null;
-      refresh();
-      if(result.stop){notice('Stopped. '+result.label,'error');return}
-      if(!stop && attempted<batch.length)await new Promise(resolve=>setTimeout(resolve,1000));
-    }
-    const completed=batch.filter(r=>r.status==='submitted').length;
-    if(completed===batch.length)notice('✓ '+completed+' of '+batch.length+' submitted or already reported.','ok');
-    else notice((stop?'Stopped. ':'Finished. ')+completed+' of '+batch.length+' submitted or already reported. Check the remaining messages.');
-  }catch{
-    if(active)active.show('failed','Failed','Delivery uncertain. Check the dashboard before retrying.');
-    notice(attempted?'Interrupted. Check your Spamhaus history before retrying.':'Could not prepare submission. No email sent.','error');
-  }finally{
-    busy=false;
-    $('stop').hidden=true;
-    refresh();
   }
-};
+  sending=true;
+  $('stop').disabled=false;
+  $('progress').max=batch.work.length;
+  $('progress').value=0;
+  $('progress').hidden=$('stop').hidden=false;
+  refresh();
+
+  // A service-wide failure pauses only that service for this batch. In
+  // particular, existing Spam.org retries do not depend on a new lookup.
+  let category,pausedHaus=false,pausedOrg=false,issue='';
+  if(total(batch.haus)){
+    notice('Checking Spamhaus categories before sending…');
+    const lookup=await haus.check(hausKey);
+    category=lookup.category;
+    if(!category){pausedHaus=true;issue=lookup.label}
+  }
+  let attempted=0,completed=0;
+  for(const {row,sendHaus,sendOrg} of batch.work){
+    if(stop)break;
+    const progress='Keep this window open. Message '+(completed+1)+' of '+batch.work.length;
+    if(sendHaus&&!pausedHaus){
+      notice(progress+' · Spamhaus');
+      attempted++;
+      const result=await attempt(row,'haus',()=>submit(hausKey,row.raw,reason,category));
+      if(result.stop&&!result.messageOnly){pausedHaus=true;issue=result.label}
+    }
+    if(!stop&&sendOrg&&!pausedOrg&&row.haus==='submitted'){
+      notice(progress+' · Spam.org');
+      attempted++;
+      const result=await attempt(row,'org',()=>submitOrg(orgKey,row.raw));
+      if(result.stop){pausedOrg=true;issue=result.label}
+    }
+    $('progress').value=++completed;
+    if(!stop&&completed<batch.work.length){
+      if(pausedHaus&&(!orgKey||pausedOrg))break;
+      await new Promise(resolve=>setTimeout(resolve,1000));
+    }
+  }
+  const done=batch.work.filter(item=>messageStatus(item.row)==='submitted').length;
+  const complete=done===batch.work.length&&!batch.paused;
+  const summary=(stop?'Stopped. ':'')+done+' of '+batch.work.length+' complete.';
+  notice(summary+(issue?' '+issue:'')+(!attempted?' No email sent.':'')+
+    (complete?'':' Check remaining messages.')+(rows.length>batch.size?' New messages are queued for next time.':''),
+    complete?'ok':issue?'error':'');
+}
+
+$('send').onclick=()=>run(async()=>{
+  // Freeze the exact destinations before confirmation. Later additions are
+  // visible immediately, but cannot join an already reviewed batch.
+  const batch=plan(rows,canUseOrg());
+  batch.size=rows.length;
+  const reason=$('reason').value;
+  if(imports||!haus.ready()||!batch.work.length||(total(batch.haus)&&!reason.trim()))return;
+  stop=false;
+  try{
+    if(!await confirmBatch(batch))return;
+    await deliver(batch,reason);
+  }catch{
+    notice(sending?'Interrupted. Check the dashboards before retrying.':'Could not prepare submission. No email sent.','error');
+  }finally{
+    sending=false;
+    $('progress').hidden=$('stop').hidden=true;
+  }
+});
 refresh();
-await Promise.all([loadKeyState(),restoreTerms()]);
+await Promise.all([haus.init(),org.init()]);
 busy=false;
-settings(!hasKey);
+settings(!haus.hasKey());
 const tab=Number(location.hash.slice(1));
 history.replaceState(null,'',location.pathname);
 if(tab)void capture(tab);

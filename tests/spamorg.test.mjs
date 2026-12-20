@@ -1,0 +1,91 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {checkOrg,submitOrg} from '../extension/spamorg.mjs';
+import {plan,buttonLabel} from '../extension/queue.mjs';
+
+const raw='From: Example <sender@example.invalid>\r\nDate: 1 Jan 2025\r\nSubject: =?UTF-8?B?SGVsbG8=?=\r\n\r\nMessage body ✓\r\n';
+const empty='Empty request body. Post the raw message with Content-Type: message/rfc822.';
+const respond=(status,data)=>async()=>Response.json(data,{status});
+
+test('check uses only an empty request and requires the exact observed response',async()=>{
+ let call;
+ global.fetch=async(url,opts)=>{
+  call={url,opts};
+  return Response.json({success:false,message:empty},{status:400});
+ };
+ assert.equal((await checkOrg('sample')).ok,true);
+ assert.equal(call.url,'https://api.spam.org/v1/report');
+ assert.equal(call.opts.method,'POST');
+ assert.equal(call.opts.body,'');
+ assert.equal(call.opts.headers.Authorization,'Bearer sample');
+ assert.equal(call.opts.headers['Content-Type'],'message/rfc822');
+ assert.equal(call.opts.redirect,'error');
+ assert.equal(call.opts.credentials,'omit');
+ for(const [status,body] of [[400,{success:true,message:empty}],[400,{success:false,message:'Bad request'}],
+  [200,{success:false,message:empty}],[401,{}],[403,{}],[429,{}],[500,{}]]){
+  global.fetch=respond(status,body);
+  assert.ok(!(await checkOrg('sample')).ok);
+ }
+ global.fetch=async()=>{throw Error('private')};
+ assert.doesNotMatch((await checkOrg('sample')).label,/private/);
+});
+
+test('Spam.org receives only its own key, raw source and one fixed reason',async()=>{
+ let call;
+ global.fetch=async(url,opts)=>{
+  call={url,opts};
+  return Response.json({success:true,results:{duplicate:false,report_id:'test',hash:'abc'}});
+ };
+ assert.deepEqual(await submitOrg('org-key',raw),{done:true,label:'Submitted'});
+ assert.equal(call.url,'https://api.spam.org/v1/report');
+ assert.equal(call.opts.method,'POST');
+ assert.equal(call.opts.body,raw);
+ assert.deepEqual(call.opts.headers,{'Content-Type':'message/rfc822','X-Report-Reason':'Not Subscribed',Authorization:'Bearer org-key'});
+ assert.equal(call.opts.credentials,'omit');
+ assert.equal(call.opts.cache,'no-store');
+ assert.equal(call.opts.redirect,'error');
+ assert.equal(call.opts.referrerPolicy,'no-referrer');
+ global.fetch=respond(200,{success:true,results:{duplicate:true,hash:'abc'}});
+ assert.deepEqual(await submitOrg('org-key',raw),{done:true,label:'Already reported'});
+});
+
+test('short messages and missing keys never trigger requests',async()=>{
+ let calls=0;
+ global.fetch=async()=>{calls++;throw Error('unexpected')};
+ assert.ok(!(await submitOrg('key','From: a\nDate: b\n\nshort')).done);
+ assert.ok(!(await submitOrg('',raw)).done);
+ assert.ok(!(await checkOrg('')).ok);
+ assert.equal(calls,0);
+});
+
+test('unexpected receipts and errors do not mark success or echo server text',async()=>{
+ const receipt={duplicate:false,report_id:'id',hash:'sample'};
+ for(const [status,data] of [[200,{success:true}],[200,{success:false,results:receipt}],
+  [200,{success:true,results:{duplicate:true}}],[200,{success:true,results:{hash:'sample'}}],
+  ...[400,401,403,413,429,500].map(code=>[code,{success:true,results:receipt}])]){
+  global.fetch=respond(status,{...data,message:'private'});
+  const r=await submitOrg('demo',raw);
+  assert.ok(!r.done);
+  assert.doesNotMatch(r.label,/private/);
+  assert.equal(!!r.stop,![400,413].includes(status));
+ }
+ global.fetch=async()=>{throw Error('private')};
+ assert.match((await submitOrg('demo',raw)).label,/uncertain/);
+});
+
+test('eight messages count once each and only outstanding destinations enter the snapshot',()=>{
+ const rows=[
+  ...Array.from({length:3},()=>({haus:'submitted',org:'submitted'})),
+  ...Array.from({length:2},()=>({haus:'submitted',org:'failed'})),
+  {haus:'pending',org:'pending'},{haus:'pending'},{haus:'pending'}
+ ];
+ const batch=plan(rows,true);
+ assert.deepEqual(batch.counts,{submitted:3,failed:2,pending:3});
+ assert.deepEqual(batch.haus,{fresh:3,retry:0});
+ assert.deepEqual(batch.org,{fresh:1,retry:2});
+ assert.equal(batch.waiting,1);
+ assert.equal(buttonLabel(batch),'Send pending and retry failed reports');
+ rows.push({haus:'pending'});
+ assert.equal(batch.work.length,5);
+ assert.equal(plan(rows,true).work.length,6);
+});

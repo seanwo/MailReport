@@ -48,3 +48,21 @@ test('failed save never silently persists an unencrypted token',async()=>{
  assert.equal(state.record,undefined);
  assert.deepEqual(state.session,{});
 });
+
+test('the two services retain separate session and encrypted keys across upgrades',async()=>{
+ const state=setupStorage();
+ state.session.apiKey='existing';
+ await saveKey('secondary',false,'spamorg');
+ assert.equal((await readKey()).apiKey,'existing');
+ assert.equal((await readKey('spamorg')).apiKey,'secondary');
+ await saveKey('saved-primary',true);
+ await saveKey('saved-secondary',true,'spamorg');
+ assert.deepEqual(state.session,{});
+ assert.equal(state.orgRecord.key.extractable,false);
+ assert.notEqual(state.record.key,state.orgRecord.key);
+ assert.equal((await readKey('spamorg')).apiKey,'saved-secondary');
+ await forgetKey('spamorg');
+ assert.equal((await readKey()).apiKey,'saved-primary');
+ assert.equal((await readKey('spamorg')).apiKey,undefined);
+ await assert.rejects(readKey('unknown'));
+});

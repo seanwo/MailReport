@@ -1,9 +1,10 @@
 # Mail Report for Chromium Browsers
 
-Capture and review spam from Gmail or Outlook.com (Hotmail), then report it to Spamhaus, SpamCop or both. Mail Report leaves your mailbox unchanged.
+Capture and review spam from Gmail or Outlook.com (Hotmail), then report it to Spamhaus. You can include Spam.org on individual messages or prepare a separate report for SpamCop. Mail Report leaves your mailbox unchanged.
 
 <p align="center">
   <img src="docs/images/main.screenshot.webp" width="420" alt="Mail Report with one pending message, a Prepare SpamCop button and a button to send one report to Spamhaus">
+  <br><em>Review window in v1.1</em>
 </p>
 
 ## Install
@@ -42,16 +43,25 @@ Review each message before sharing it. The full original can contain private add
 2. Review the reason for the batch, click the **Send** button and confirm.
 3. Check your [Spamhaus dashboard](https://submit.spamhaus.org/dashboard/) for submission history.
 
-The next batch includes pending and failed reports. Mail Report skips messages already submitted in the current queue.
+One button sends new messages and retries failed reports. The confirmation shows new submissions and retries for each service. Messages added during confirmation or sending wait for the next batch. Successful submissions are skipped while their cards remain in the queue. If delivery was uncertain, check the dashboards before retrying.
 
 <details>
-<summary>View settings screenshot</summary>
+<summary>View settings screenshot (v1.1)</summary>
 
 <p align="center">
   <img src="docs/images/settings.screenshot.webp" width="420" alt="Spamhaus API key settings showing Remember on this device, Forget key, Check API and the terms checkbox">
 </p>
 
 </details>
+
+### Spam.org (optional)
+
+1. In **Settings**, add your [Spam.org API key](https://www.spam.org/api), allow access to `api.spam.org` and review the [terms](https://spam.org/tos) and [privacy policy](https://www.spam.org/privacy). Accept them if you agree.
+2. Check **Also submit to Spam.org** on each eligible message you want to share. This starts unchecked. Both keys and terms are required. Spam.org requires at least 100 bytes.
+3. Confirm the batch. Spam.org receives each selected original only after Spamhaus accepts it or reports a duplicate. The Spam.org reason is always **Not Subscribed**. Select only messages that fit that reason.
+4. Open **Dashboard → Spam.org My Complaints** to [review your complaints](https://www.spam.org/complaints?f=mine).
+
+A failed Spam.org submission can be retried alongside new messages without resending the original to Spamhaus. Removing the Spam.org key clears unsent selections and pauses outstanding Spam.org retries. Restore access and confirm a new batch to resume them. Closing the review window clears all retries.
 
 ### SpamCop
 
@@ -65,13 +75,14 @@ Mail Report runs locally in your browser. It contains no analytics, advertising 
 
 ### Data storage
 
-- **API key** — By default, the key stays in memory for the current browser session. **Remember on this device** saves it locally using AES-256-GCM encryption. The encryption key resides in the same browser profile, so use this option only on a trusted computer. **Forget key** removes the stored API key.
-- **Preferences** — Mail Report saves your Spamhaus terms acceptance in your browser profile.
+- **API keys** — By default, each key stays in memory for the current browser session. **Remember on this device** saves it locally using AES-256-GCM encryption. The encryption key resides in the same browser profile, so use this option only on a trusted computer. **Forget key** removes the key for that service.
+- **Preferences** — Mail Report saves each service’s terms acceptance separately in your browser profile.
 - **Messages** — The review queue stays in memory. Closing the Mail Report window clears the queue. A message already copied into a SpamCop tab remains there.
 
 ### Data sharing
 
 - **Spamhaus** — When you confirm a batch, Mail Report sends each complete original email and your reporting reason directly to Spamhaus over HTTPS. It uses your API key for authentication. **Check API** sends no email content.
+- **Spam.org** — Only selected complaints send the full original and fixed reason to Spam.org over HTTPS. Complaint recipients may see the original, potentially including the sender. The subject may become public. **Check API** sends your key with an empty request and no email. It infers likely access from a specific error response. This is an unofficial check and may stop working if the API changes.
 - **SpamCop** — **Prepare SpamCop** places the complete message in SpamCop’s web form. The page can access it as soon as the form is filled. You decide whether to process the message and send reports.
 
 ### Browser permissions
@@ -80,8 +91,9 @@ Mail Report runs locally in your browser. It contains no analytics, advertising 
 | --- | --- |
 | `activeTab` | Access the current tab when you click the extension icon. |
 | `scripting` | Capture message source and prefill SpamCop forms. |
-| `storage` | Manage the session key and preferences. |
+| `storage` | Manage session keys and preferences. |
 | `submit.spamhaus.org` | Check API access and submit reports. |
+| `api.spam.org` | Optional access to check the Spam.org key and submit selected complaints. |
 | `www.spamcop.net` and `members.spamcop.net` | Optional access to prefill SpamCop forms. |
 
 Mail Report does not monitor your inbox in the background, request your mailbox password or modify your messages.
