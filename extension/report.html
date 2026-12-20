@@ -128,8 +128,59 @@
   <progress id="progress" hidden aria-label="Batch progress"></progress>
   <button id="send" class="primary" disabled>Send to Spamhaus</button>
   <button id="stop" hidden>Stop after current report</button>
-  <footer>Independent extension · Close this window to clear the queue.</footer>
+  <footer>
+    <button id="openAbout" class="link" aria-haspopup="dialog" aria-controls="about">About</button>
+    · <span id="footerVersion"></span> · Close this window to clear the queue.
+  </footer>
 </main>
+<dialog id="about" aria-labelledby="aboutTitle">
+  <div class="aboutHeader">
+    <img src="48.png" width="43" height="43" alt="">
+    <div><h2 id="aboutTitle">Mail Report</h2><small>Spam &amp; Abuse Reporting</small></div>
+    <button id="dismissAbout" aria-label="Close About">×</button>
+  </div>
+  <div class="aboutBody">
+    <svg width="0" height="0" class="aboutSymbols" aria-hidden="true">
+      <symbol id="externalLink" viewBox="0 0 24 24">
+        <path d="M14 3h7v7M21 3 10 14M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/>
+      </symbol>
+    </svg>
+    <dl>
+      <dt>Version</dt>
+      <dd id="aboutVersion"></dd>
+      <dt>Copyright</dt>
+      <dd>© 2026 <a href="https://github.com/seanwo" target="_blank" rel="noopener noreferrer"><span id="copyrightName"></span><svg class="external" aria-hidden="true"><use href="#externalLink"/></svg></a></dd>
+      <dt>License</dt>
+      <dd><a href="https://github.com/seanwo/MailReport/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT with Commons Clause v1.0<svg class="external" aria-hidden="true"><use href="#externalLink"/></svg></a></dd>
+    </dl>
+    <hr>
+    <nav aria-label="Mail Report on GitHub">
+      <a href="https://github.com/seanwo/MailReport" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 19c-4 1.5-4-2-6-2.5M15 22v-3.9a3.4 3.4 0 0 0-1-2.6c3.3-.4 6.8-1.6 6.8-7A5.4 5.4 0 0 0 19.3 5a5 5 0 0 0-.1-3s-1.2-.4-4.2 1.5a13 13 0 0 0-6 0C6 1.6 4.8 2 4.8 2a5 5 0 0 0-.1 3 5.4 5.4 0 0 0-1.5 3.5c0 5.4 3.5 6.6 6.8 7a3.4 3.4 0 0 0-1 2.6V22"/></svg>
+        GitHub Repository
+        <svg class="external" aria-hidden="true"><use href="#externalLink"/></svg>
+      </a>
+      <a href="https://github.com/seanwo/MailReport/releases" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 1 3 6.7M3 5v7h7M12 7v5l3 2"/></svg>
+        Release History
+        <svg class="external" aria-hidden="true"><use href="#externalLink"/></svg>
+      </a>
+      <a href="https://github.com/seanwo/MailReport/issues" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 17h.01"/></svg>
+        Report an Issue
+        <svg class="external" aria-hidden="true"><use href="#externalLink"/></svg>
+      </a>
+      <a href="https://github.com/seanwo/MailReport#privacy--security" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v6c0 5 5 8 9 10 4-2 9-5 9-10V6zM8 12l3 3 5-6"/></svg>
+        Privacy &amp; Security
+        <svg class="external" aria-hidden="true"><use href="#externalLink"/></svg>
+      </a>
+    </nav>
+    <hr>
+    <p>Mail Report is an independent project and is not affiliated with or endorsed by Spamhaus, Spam.org or SpamCop.</p>
+    <div class="row"><button id="closeAbout" class="primary" autofocus>Close</button></div>
+  </div>
+</dialog>
 <dialog id="confirm" aria-labelledby="confirmTitle" aria-describedby="confirmText">
   <h2 id="confirmTitle">Submit reports?</h2>
   <p id="confirmText"></p>

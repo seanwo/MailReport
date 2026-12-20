@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const html=fs.readFileSync(new URL('../extension/report.html',import.meta.url),'utf8');
+const manifest=JSON.parse(fs.readFileSync(new URL('../extension/manifest.json',import.meta.url)));
 let seq=0;
 const source = (subject='Example')=>'From: sender@example.invalid\r\nDate: 1 Jan 2025\r\nSubject: '+subject+'\r\n\r\nTest message.';
 class Element{
@@ -28,7 +29,7 @@ function profile(){
   };
   return state;
 }
-async function launch(state=profile()){
+async function launch(state=profile(),installed=manifest){
   const els={};
   for(const [,tag,id,after] of html.matchAll(/<(\w+)\b[^>]*\bid="(\w+)"([^>]*)>/g)){
     const el=els[id]=new Element();
@@ -43,6 +44,7 @@ async function launch(state=profile()){
   global.location={hash:'',pathname:'/report.html'};
   const ctx={els,state,posts:[],checks:0,answers:[],denied:false};
   chrome.runtime.id='local-test';
+  chrome.runtime.getManifest=()=>installed;
   chrome.runtime.onMessage.addListener=fn=>{ctx.listener=fn};
   ctx.orgPosts=[];
   ctx.orgAnswers=[];
@@ -110,7 +112,7 @@ test('dashboard is outside settings, opens separately, and help keeps the approv
   assert.doesNotMatch(help,/150 KB|portal/);
   assert.equal((help.match(/<ol>/g)||[]).length,2);
   for(const part of help.split('<ol>').slice(1))assert.match(part,/Auto-capture[\s\S]*Copy and paste[\s\S]*Download/);
-  assert.ok(html.includes('Independent extension · Close this window to clear the queue.'));
+  assert.ok(html.includes('Close this window to clear the queue.'));
   assert.doesNotMatch(html,/Capture sample|onclick=|<style>/);
 });
 
@@ -562,6 +564,46 @@ test('both service links and credentials are distinct and the wire-up has no dup
   for(const id of ['orgKey','orgCheck','orgOk','orgRemember','orgForget','orgSave']){
     assert.ok(settings.includes('id="'+id+'"'));
   }
-  const manifest=JSON.parse(fs.readFileSync(new URL('../extension/manifest.json',import.meta.url)));
   assert.match(manifest.content_security_policy.extension_pages,/connect-src https:\/\/submit.spamhaus.org https:\/\/api.spam.org;/);
+});
+
+test('footer and About show the installed version even for unpublished builds',async()=>{
+  for(const version of [manifest.version,'9.8.7.6']){
+    const {els}=await launch(profile(),{...manifest,version});
+    assert.equal(els.footerVersion.textContent,'v'+version);
+    assert.equal(els.aboutVersion.textContent,'v'+version);
+    assert.equal(els.copyrightName.textContent,'Sean Wohlgemuth');
+  }
+  const footer=html.match(/<footer>[\s\S]*?<\/footer>/)[0];
+  assert.match(footer,/About<\/button>\s*· <span id="footerVersion"><\/span> · Close this window/);
+  assert.doesNotMatch(footer,/<a\b/);
+  const about=html.match(/<dialog id="about"[\s\S]*?<\/dialog>/)[0];
+  assert.match(about,/<dd id="aboutVersion"><\/dd>/);
+  assert.doesNotMatch(about,/<dt>Author|Check for updates|\/releases\/tag\//i);
+  const repo='https://github.com/seanwo/MailReport';
+  assert.deepEqual([...about.matchAll(/<a href="([^"]+)"/g)].map(m=>m[1]),[
+    'https://github.com/seanwo',repo+'/blob/main/LICENSE',repo,
+    repo+'/releases',repo+'/issues',repo+'#privacy--security'
+  ]);
+});
+
+test('About opens and closes without changing the queue, contacting a service or saving data',async()=>{
+  const ctx=await ready(),{els,state}=ctx;
+  ctx.add('Keep this original');
+  const card=els.list.children[0];
+  const prefs=structuredClone([state.session,state.local]);
+  let requests=0;
+  global.fetch=async()=>{requests++;throw Error('Unexpected request')};
+  for(const close of [els.closeAbout.onclick,els.dismissAbout.onclick,()=>els.about.close()]){
+    els.openAbout.onclick();
+    assert.equal(els.about.open,true);
+    close();
+    assert.equal(els.about.open,false);
+    assert.equal(document.activeElement,els.openAbout);
+    assert.equal(els.list.children[0],card);
+    counts(els,1,1,0,0);
+  }
+  assert.equal(requests,0);
+  assert.deepEqual(ctx.permissions,[]);
+  assert.deepEqual([state.session,state.local],prefs);
 });

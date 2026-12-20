@@ -6,6 +6,13 @@ import {plan,status as messageStatus,buttonLabel} from './queue.mjs';
 import {keyPanel} from './settings.mjs';
 
 const $ = id => document.getElementById(id);
+const {version,author}=chrome.runtime.getManifest();
+$('footerVersion').textContent=$('aboutVersion').textContent='v'+version;
+$('copyrightName').textContent=author;
+$('openAbout').onclick=()=>$('about').showModal();
+$('dismissAbout').onclick=$('closeAbout').onclick=()=>$('about').close();
+$('about').onclose=()=>$('openAbout').focus();
+
 const rows = [];
 let busy=true, stop=false, sending=false, imports=0;
 const haus=keyPanel('spamhaus',run,refresh);
