@@ -1,4 +1,5 @@
-import {sendBatch,hausReason,dashboards,total} from './delivery.mjs';
+import {hausReason} from './spamhaus.mjs';
+import {sendBatch,dashboards,total} from './delivery.mjs';
 import {createCard} from './cards.mjs';
 import {feedback,plural} from './feedback.mjs';
 import {readKey} from './keys.mjs';

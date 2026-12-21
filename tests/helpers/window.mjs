@@ -86,10 +86,6 @@ async function launch(state=profile(),installed=manifest){
   ctx.send=async(confirm=true)=>{
     const done=els.send.onclick();
     assert.equal(els.confirm.open,true);
-    assert.equal(els.confirmTitle.textContent,'Submit reports?');
-    assert.equal(els.confirmSend.textContent,'Confirm Submission');
-    assert.equal(els.send.textContent,'Submit Reports');
-    assert.equal(els.send.disabled,true);
     (confirm?els.confirmSend:els.cancelSend).onclick();
     await done;
   };

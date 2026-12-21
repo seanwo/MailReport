@@ -1,8 +1,7 @@
-import {submit} from './core.mjs';
+import {submitHaus} from './spamhaus.mjs';
 import {submitOrg} from './spamorg.mjs';
 import {eligible} from './queue.mjs';
 
-export const hausReason='I received this unsolicited email and suspect it is spam.';
 export const total=counts=>counts.fresh+counts.retry;
 
 export function dashboards(haus,org){
@@ -44,7 +43,7 @@ export async function sendBatch(batch,{hausKey,orgKey,check,redraw,progress}){
     progress(processed,work.length);
 
     if(sendHaus&&!paused.haus){
-      await attempt(row,'haus',()=>submit(hausKey,row.raw,hausReason,category));
+      await attempt(row,'haus',()=>submitHaus(hausKey,row.raw,category));
     }
     if(sendOrg&&!paused.org&&row.haus==='submitted'){
       await attempt(row,'org',()=>submitOrg(orgKey,row.raw));

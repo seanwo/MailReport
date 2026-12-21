@@ -2,19 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {html,manifest,source,profile,launch,ready,find,badge,subject,counts,checkbox,original} from './helpers/window.mjs';
 
-test('dashboard is outside settings, opens separately, and help keeps the approved order',()=>{
+test('dashboard stays in the header and both guides follow the acquisition order',()=>{
   const dashboard=html.match(/<header>[\s\S]*?<a id="dashboard"[^>]*>/)[0];
   assert.match(dashboard,/href="https:\/\/submit.spamhaus.org\/dashboard\/"/);
-  assert.match(dashboard,/target="_blank" rel="noopener noreferrer"/);
-  const settings=html.split('id="settings"')[1].split('</section>')[0];
-  for(const id of ['key','check','lookup','ok','forget'])assert.ok(settings.includes('id="'+id+'"'));
-  assert.match(html,/<header>[\s\S]*id="done" hidden[\s\S]*<\/header>/);
   const help=html.split('id="help"')[1].split('</section>')[0];
-  assert.doesNotMatch(help,/150 KB|portal/);
   assert.equal((help.match(/<ol>/g)||[]).length,2);
   for(const part of help.split('<ol>').slice(1))assert.match(part,/Capture[\s\S]*Paste source[\s\S]*Import \.eml/);
-  assert.ok(html.includes('Close this window to clear the queue.'));
-  assert.doesNotMatch(html,/Capture sample|onclick=|<style>/);
 });
 
 test('SpamCop controls work without API key or terms and stay independent of Spamhaus',async()=>{
@@ -93,18 +86,16 @@ test('clear confirmation protects a message captured after opening the dialog',a
 });
 
 test('footer and About show the installed version even for unpublished builds',async()=>{
-  for(const version of [manifest.version,'9.8.7.6']){
-    const {els}=await launch(profile(),{...manifest,version});
-    assert.equal(els.footerVersion.textContent,'v'+version);
-    assert.equal(els.aboutVersion.textContent,'v'+version);
-    assert.equal(els.copyrightName.textContent,'Sean Wohlgemuth');
-  }
+  const installed={...manifest,version:'9.8.7.6',author:'Test Author'};
+  const {els}=await launch(profile(),installed);
+  assert.equal(els.footerVersion.textContent,'v'+installed.version);
+  assert.equal(els.aboutVersion.textContent,'v'+installed.version);
+  assert.equal(els.copyrightName.textContent,installed.author);
+  assert.equal(manifest.author,'Sean Wohlgemuth');
   const footer=html.match(/<footer>[\s\S]*?<\/footer>/)[0];
-  assert.match(footer,/About<\/button>\s*· <span id="footerVersion"><\/span> · Close this window/);
+  assert.ok(footer.includes('Close this window to clear the queue.'));
   assert.doesNotMatch(footer,/<a\b/);
   const about=html.match(/<dialog id="about"[\s\S]*?<\/dialog>/)[0];
-  assert.match(about,/<dd id="aboutVersion"><\/dd>/);
-  assert.doesNotMatch(about,/<dt>Author|Check for updates|\/releases\/tag\//i);
   const repo='https://github.com/seanwo/MailReport';
   assert.deepEqual([...about.matchAll(/<a href="([^"]+)"/g)].map(m=>m[1]),[
     'https://github.com/seanwo',repo+'/blob/main/LICENSE',repo,

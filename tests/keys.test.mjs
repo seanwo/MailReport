@@ -11,7 +11,7 @@ test('session default leaves no persistent credential',async()=>{
  delete state.session.apiKey;
  assert.deepEqual(await readKey(),{remember:false});
 });
-test('opt in, reload and restore via a non-extractable key',async()=>{
+test('moving to device and back preserves the key across reload and clears the previous store',async()=>{
  const state=setupStorage();
  await saveKey('first',false);
  await saveKey('saved-for-tests',true);
@@ -22,10 +22,6 @@ test('opt in, reload and restore via a non-extractable key',async()=>{
  assert.deepEqual(await reopened.readKey(),{apiKey:'saved-for-tests',remember:true});
  await saveKey('new',true);
  assert.equal((await readKey()).apiKey,'new');
-});
-test('session mode removes remembered token',async()=>{
- const state=setupStorage();
- await saveKey('saved',true);
  await saveKey('temporary',false);
  assert.equal(state.record,undefined);
  assert.equal((await readKey()).apiKey,'temporary');

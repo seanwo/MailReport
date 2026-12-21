@@ -17,8 +17,7 @@ test('check uses only an empty request and requires the exact observed response'
  assert.equal(call.url,'https://api.spam.org/v1/report');
  assert.equal(call.opts.method,'POST');
  assert.equal(call.opts.body,'');
- assert.equal(call.opts.headers.Authorization,'Bearer sample');
- assert.equal(call.opts.headers['Content-Type'],'message/rfc822');
+ assert.deepEqual(call.opts.headers,{'Content-Type':'message/rfc822',Authorization:'Bearer sample'});
  assert.equal(call.opts.redirect,'error');
  assert.equal(call.opts.credentials,'omit');
  for(const [status,body] of [[400,{success:true,message:empty}],[400,{success:false,message:'Bad request'}],

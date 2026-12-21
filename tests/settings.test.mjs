@@ -65,7 +65,7 @@ test('saved optional key, permissions and terms restore independently without re
   assert.equal(reopened.els.orgKeyText.textContent,'Saved on device');
 });
 
-test('both service links and credentials are distinct and the wire-up has no duplicate controls',()=>{
+test('controls have unique IDs, valid references and safe external links',()=>{
   const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
   assert.equal(new Set(ids).size,ids.length);
   for(const [,ref] of html.matchAll(/(?:for|aria-controls|aria-labelledby|aria-describedby)="([^"]+)"/g)){
@@ -77,9 +77,12 @@ test('both service links and credentials are distinct and the wire-up has no dup
   }
   assert.ok(html.includes('https://www.spam.org/complaints?f=mine'));
   const settings=html.split('id="settings"')[1].split('</section>')[0];
-  for(const id of ['orgKey','orgCheck','orgOk','orgRemember','orgForget','orgSave']){
-    assert.ok(settings.includes('id="'+id+'"'));
+  for(const id of ['key','orgKey']){
+    const field=settings.match(new RegExp('<input [^>]*id="'+id+'"[^>]*>'))[0];
+    assert.match(field,/type="password"/);
+    assert.match(field,/autocomplete="off"/);
   }
+  assert.doesNotMatch(html,/\son\w+=|<style>/i);
   assert.match(manifest.content_security_policy.extension_pages,/connect-src https:\/\/submit.spamhaus.org https:\/\/api.spam.org;/);
 });
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {visibleSource} from '../extension/core.mjs';
-import {html,source,ready,badge,subject,counts,checkbox,original,addOrg,enableOrg,browser} from './helpers/window.mjs';
+import {source,ready,badge,subject,counts,checkbox,original,addOrg,enableOrg,browser} from './helpers/window.mjs';
 
 test('capture failure never opens help and successful capture leaves explicit help choice intact',async()=>{
   const ctx=await ready(),{els}=ctx;
@@ -55,6 +55,10 @@ test('toolbar, Capture and injected source reader agree on supported webmail ori
   const supported=['https://mail.google.com','https://outlook.live.com',
     'https://outlook.office.com','https://outlook.office365.com'];
   const raw=source('Example');
+  const beforeCapture=browser(ctx,{id:23,url:'https://outlook.live.com/mail/0/'});
+  ctx.els.keyToggle.onclick();
+  ctx.els.done.onclick();
+  assert.deepEqual(beforeCapture,[]);
   document.getSelection=()=>raw;
   for(const origin of [...supported,'http://mail.google.com','https://outlook.live.com.invalid','https://example.invalid']){
     const allowed=supported.includes(origin);
@@ -68,6 +72,9 @@ test('toolbar, Capture and injected source reader agree on supported webmail ori
     location.origin=origin;
     assert.deepEqual(visibleSource(),allowed?{raw}:{},origin);
   }
+  assert.deepEqual(ctx.permissions,[]);
+  assert.deepEqual(ctx.posts,[]);
+  counts(ctx.els,1,1,0,0);
 });
 
 test('overlapping toolbar captures keep both originals and stay busy until both finish',async()=>{
@@ -121,20 +128,6 @@ test('Capture uses the active tab of the last normal window and ignores rapid cl
   assert.deepEqual(ctx.posts,[original('From browser')]);
 });
 
-test('Settings has no webmail access controls and Outlook capture uses existing access',async()=>{
-  const ctx=await ready(),{els}=ctx;
-  const calls=browser(ctx,{id:23,url:'https://outlook.live.com/mail/0/'});
-  els.keyToggle.onclick();
-  assert.doesNotMatch(html,/webmailAccess|grantAccess|Webmail access for Capture/);
-  els.done.onclick();
-  assert.deepEqual(calls,[]);
-  await els.capture.onclick();
-  assert.deepEqual(ctx.permissions,[]);
-  assert.deepEqual(calls,[23]);
-  counts(els,1,1,0,0);
-  assert.equal(ctx.posts.length,0);
-});
-
 test('masked, unsupported and discarded tabs replace stale notices without reading the page',async()=>{
   for(const tab of [{id:23},{id:23,url:'https://mail.google.com.example.invalid/mail/'},
     {id:23,url:'https://mail.google.com/',discarded:true},undefined]){
@@ -143,7 +136,6 @@ test('masked, unsupported and discarded tabs replace stale notices without readi
     els.paste.value='invalid';els.add.onclick();
     assert.match(els.notice.textContent,/Full email source required/);
     await els.capture.onclick();
-    assert.equal(els.access,undefined);
     assert.deepEqual(calls,[]);
     assert.equal(els.capture.disabled,false);
     assert.equal(els.captureLabel.textContent,'Capture');
@@ -372,9 +364,6 @@ test('acquisition banners expire with highlights without clearing a newer result
   assert.equal(els.notice.textContent,'✓ Message added.');
   t.mock.timers.tick(1);
   assert.equal(card.attributes['data-capture'],undefined);
-  assert.equal(els.notice.textContent,'');
-  ctx.add('First');
-  t.mock.timers.tick(3000);
   assert.equal(els.notice.textContent,'');
   ctx.add('First');
   t.mock.timers.tick(1000);

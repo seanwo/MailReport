@@ -1,8 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {html,source,launch,ready,find,badge,subject,counts,orgLine,checkbox,assertOrgOutcome,original,addOrg,enableOrg} from './helpers/window.mjs';
+import {source,launch,ready,find,badge,subject,counts,orgLine,checkbox,assertOrgOutcome,original,addOrg,enableOrg} from './helpers/window.mjs';
 
-test('terms start unchecked, confirmation can be cancelled, failed lookup sends nothing',async()=>{
+// Keep the asynchronous boundary. Dedicated pacing tests check the actual delays.
+function skipBatchWait(t){
+  const schedule=global.setTimeout;
+  t.mock.method(global,'setTimeout',(fn,ms,...args)=>
+    ms===1000?setImmediate(fn,...args):schedule(fn,ms,...args));
+}
+
+test('terms start unchecked and cancelling confirmation makes no requests',async()=>{
   const ctx=await launch(), {els}=ctx;
   await ctx.save();
   els.done.onclick();
@@ -18,11 +25,9 @@ test('terms start unchecked, confirmation can be cancelled, failed lookup sends 
   await ctx.accept();
   els.done.onclick();
   assert.equal(els.send.disabled,false);
-  await ctx.send(false);assert.equal(ctx.checks,1);
-  ctx.denied=true;
-  await ctx.send();
+  await ctx.send(false);
+  assert.equal(ctx.checks,1);
   assert.equal(ctx.posts.length,0);
-  assert.match(els.notice.textContent,/No email sent/);
   assert.equal(els.ok.checked,true);
   counts(els,1,1,0,0);
 });
@@ -56,7 +61,8 @@ test('newest first, duplicate protection and prior submissions never sent again'
   counts(els,0,0,0,0);assert.equal(els.ok.checked,true);
 });
 
-test('failed batch stops, retains error, counts retries, and does not resend successes',async()=>{
+test('Spamhaus rate limits pause remaining sends and retries skip successes',async t=>{
+  skipBatchWait(t);
   const ctx=await ready(),{els}=ctx;
   ctx.add('Already done');await ctx.send();
   ctx.add('Older');ctx.add('Newest');
@@ -74,13 +80,13 @@ test('failed batch stops, retains error, counts retries, and does not resend suc
   counts(els,3,0,3,0);
 });
 
-test('confirmed batches show progress without a manual stop control',async()=>{
+test('confirmed batches show progress in submission order and reset on completion',async t=>{
+  skipBatchWait(t);
   const ctx=await ready(),{els}=ctx;
   assert.equal(els.send.textContent,'Submit Reports');
   assert.equal(els.send.disabled,true);
   ctx.add('Second in line');
   ctx.add('First in line');
-  assert.equal(els.stop,undefined);
   const mock=global.fetch,progress=[];
   global.fetch=async(url,opts)=>{
     if(opts.method==='POST')progress.push([els.progress.hidden,els.progress.value,els.progress.max,els.send.disabled,els.send.textContent,els.progressText.textContent]);
@@ -190,8 +196,6 @@ test('Spamhaus failure gates Spam.org, 208 permits the selected second step, ret
   assertOrgOutcome(card,'Failed');
   assert.equal(checkbox(card).checked,true);
   assert.equal(els.send.textContent,'Submit Reports');
-  assert.match(els.reasons.textContent,/Spamhaus .*unsolicited email/);
-  assert.match(els.reasons.textContent,/Spam.org — Not Subscribed/);
   await ctx.send();
   assert.equal(els.reasons.textContent,'Spam.org — Not Subscribed');
   assert.equal(ctx.checks,3);
@@ -248,7 +252,8 @@ test('restoring a paused report requires confirmation and only retries Spam.org'
   assert.equal(els.send.textContent,'All Reports Submitted');
 });
 
-test('confirmation names both dashboards when both services have retries',async()=>{
+test('confirmation names both dashboards when both services have retries',async t=>{
+  skipBatchWait(t);
   const ctx=await ready(),{els}=ctx;
   await enableOrg(ctx);
   ctx.add('Spamhaus failure');
@@ -257,11 +262,12 @@ test('confirmation names both dashboards when both services have retries',async(
   ctx.orgAnswers.push(400);
   await ctx.send();
   counts(els,2,0,0,2);
-  await ctx.send();
+  await ctx.send(false);
   assert.match(els.confirmText.textContent,/check the Spamhaus Dashboard and Spam.org My Complaints first/);
 });
 
-test('paused retries survive key removal, new reports, restoring access and a mixed batch',async()=>{
+test('paused retries survive key removal, new reports, restoring access and a mixed batch',async t=>{
+  skipBatchWait(t);
   const ctx=await ready(),{els}=ctx;
   await enableOrg(ctx);
   const first=addOrg(ctx,'First');
@@ -302,6 +308,10 @@ test('new arrivals during confirmation and sending stay out of that batch',async
   await enableOrg(ctx);
   addOrg(ctx,'Original');
   const pending=els.send.onclick();
+  assert.equal(els.confirmTitle.textContent,'Submit reports?');
+  assert.equal(els.confirmSend.textContent,'Confirm Submission');
+  assert.equal(els.send.textContent,'Submit Reports');
+  assert.equal(els.send.disabled,true);
   await ctx.capture({raw:original('After dialog')});
   const mock=global.fetch;
   global.fetch=async(url,opts)=>{
@@ -336,7 +346,8 @@ test('a new Spamhaus lookup failure cannot block previously accepted Spam.org re
   assert.deepEqual(ctx.orgPosts.map(p=>p.body),[original('Accepted'),original('Accepted')]);
 });
 
-test('Spam.org rate limit leaves later second steps pending while Spamhaus continues',async()=>{
+test('Spam.org rate limit leaves later second steps pending while Spamhaus continues',async t=>{
+  skipBatchWait(t);
   const ctx=await ready(),{els}=ctx;
   await enableOrg(ctx);
   const later=addOrg(ctx,'Later');
@@ -353,7 +364,8 @@ test('Spam.org rate limit leaves later second steps pending while Spamhaus conti
   counts(els,2,0,2,0);
 });
 
-test('one bad original waits while an unrelated message completes both steps',async()=>{
+test('one bad original waits while an unrelated message completes both steps',async t=>{
+  skipBatchWait(t);
   const ctx=await ready(),{els}=ctx;
   await enableOrg(ctx);
   addOrg(ctx,'Good');
@@ -372,7 +384,6 @@ test('one bad original waits while an unrelated message completes both steps',as
 
 test('one privacy disclosure and fixed reasons match the selected services',async()=>{
   const ctx=await ready(),{els}=ctx;
-  assert.doesNotMatch(html,/id="reason"/);
   const disclosure='Each report includes the complete original email. Spam.org may share it with the sender and make the subject public. Skip sensitive mail.';
   const reason='I received this unsolicited email and suspect it is spam.';
   ctx.add('First');

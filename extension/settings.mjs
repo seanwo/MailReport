@@ -1,5 +1,6 @@
 import {readKey,saveKey,forgetKey,IncompleteKeyMove} from './keys.mjs';
-import {checkApi,validToken} from './core.mjs';
+import {checkHaus} from './spamhaus.mjs';
+import {validToken} from './core.mjs';
 import {checkOrg,orgAccess} from './spamorg.mjs';
 
 const moveError='Key storage may contain two copies. Select Forget Key and enter your key again.';
@@ -152,7 +153,7 @@ export function keyPanel(service,run){
     info.textContent='';
     lookup.className='';
     lookup.textContent='Checking API…';
-    const result=await (org?checkOrg(token):checkApi(token));
+    const result=await (org?checkOrg(token):checkHaus(token));
     lookup.className=result.category||result.ok?'ok':'error';
     lookup.textContent=result.category?'✓ Connected · Category: '+result.category:result.label;
     return result;
