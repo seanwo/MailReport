@@ -18,7 +18,7 @@ async function post(key, body){
 function accessError(status){
   if(status===401)return 'Invalid Spam.org key (401). Check Settings.';
   if(status===403)return 'Spam.org account inactive or access denied (403).';
-  if(status===429)return 'Spam.org daily limit reached (429). Retry later.';
+  if(status===429)return 'Spam.org rate limit reached (429). Try again later.';
 }
 
 // The public ping is anonymous. Only the specific observed empty-body rejection
@@ -50,5 +50,5 @@ export async function submitOrg(key,raw){
   }catch{
     // Do not display raw server responses, exceptions or credentials.
   }
-  return {stop:true,label:'Delivery uncertain. Check My Complaints before retrying.'};
+  return {stop:true,label:'Delivery uncertain. Check Spam.org My Complaints before retrying.'};
 }

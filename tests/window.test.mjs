@@ -2,6 +2,8 @@ import {setupStorage} from './helpers/storage-mock.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
+import {visibleSource} from '../extension/core.mjs';
 
 const html=fs.readFileSync(new URL('../extension/report.html',import.meta.url),'utf8');
 const manifest=JSON.parse(fs.readFileSync(new URL('../extension/manifest.json',import.meta.url)));
@@ -10,6 +12,10 @@ const source = (subject='Example')=>'From: sender@example.invalid\r\nDate: 1 Jan
 class Element{
   value=''; checked=false; className=''; children=[]; attributes={};
   classList={toggle(){}};
+  style={};scrollTop=0;offsetTop=0;
+  removeAttribute(k){delete this.attributes[k]}
+  getBoundingClientRect(){return {left:20,width:16,top:50,bottom:66}}
+  contains(target){return target===this||this.children.some(c=>c.contains(target))}
   append(el){this.children.push(el)}
   prepend(el){el.remove();el.parent=this;this.children.unshift(el)}
   remove(){if(this.parent)this.parent.children=this.parent.children.filter(el=>el!==this)}
@@ -31,15 +37,12 @@ function profile(){
 }
 async function launch(state=profile(),installed=manifest){
   const els={};
-  for(const [,tag,id,after] of html.matchAll(/<(\w+)\b[^>]*\bid="(\w+)"([^>]*)>/g)){
+  for(const [,id,after] of html.matchAll(/<\w+\b[^>]*\bid="(\w+)"([^>]*)>/g)){
     const el=els[id]=new Element();
     el.hidden=after.includes('hidden');
-    el.tag=tag;
   }
-  els.reason.value='I received spam.';
-  global.document={createElementNS:(_,tag)=>Object.assign(new Element(),{tag}),getElementById:k=>els[k],createElement:tag=>Object.assign(new Element(),{tag}),
-    querySelectorAll:()=>Object.values(els).filter(e=>e.tag==='button'&&!['send','stop','confirmSend','cancelSend'].includes(e.id))};
-  for(const [k,v] of Object.entries(els))v.id=k;
+  els.privacy.textContent=html.match(/<p id="privacy">([^<]+)<\/p>/)[1];
+  global.document={createElementNS:(_,tag)=>Object.assign(new Element(),{tag}),getElementById:k=>els[k],createElement:tag=>Object.assign(new Element(),{tag})};
   global.history={replaceState(){}};
   global.location={hash:'',pathname:'/report.html'};
   const ctx={els,state,posts:[],checks:0,answers:[],denied:false};
@@ -69,6 +72,7 @@ async function launch(state=profile(),installed=manifest){
     const payload=JSON.parse(opts.body);
     assert.equal(payload.threat_type,'spam');
     ctx.posts.push(payload.source.object);
+    ctx.lastReason=payload.reason;
     const code=ctx.answers.shift()||200;
     return Response.json(code===200?{id:'receipt'}:{status:code,message:'unable to parse email content'},{status:code});
   };
@@ -96,7 +100,14 @@ async function ready(){
   ctx.els.done.onclick();
   return ctx;
 }
-const badge=card=>card.children.find(child=>child.className==='badge').textContent;
+function find(el,predicate){
+  if(predicate(el))return el;
+  for(const child of el.children){
+    const match=find(child,predicate);
+    if(match)return match;
+  }
+}
+const badge=card=>find(card,child=>child.className==='badge').textContent;
 const subject=card=>card.children[0].children[0].textContent;
 function counts(els,total,pending,submitted,failed){
   assert.deepEqual(['count','pending','submitted','failed'].map(id=>Number(els[id].textContent)),[total,pending,submitted,failed]);
@@ -107,11 +118,12 @@ test('dashboard is outside settings, opens separately, and help keeps the approv
   assert.match(dashboard,/href="https:\/\/submit.spamhaus.org\/dashboard\/"/);
   assert.match(dashboard,/target="_blank" rel="noopener noreferrer"/);
   const settings=html.split('id="settings"')[1].split('</section>')[0];
-  for(const id of ['key','check','lookup','ok','done','forget'])assert.ok(settings.includes('id="'+id+'"'));
-  const help=html.split('<details id="help">')[1].split('</details>')[0];
+  for(const id of ['key','check','lookup','ok','forget'])assert.ok(settings.includes('id="'+id+'"'));
+  assert.match(html,/<header>[\s\S]*id="done" hidden[\s\S]*<\/header>/);
+  const help=html.split('id="help"')[1].split('</section>')[0];
   assert.doesNotMatch(help,/150 KB|portal/);
   assert.equal((help.match(/<ol>/g)||[]).length,2);
-  for(const part of help.split('<ol>').slice(1))assert.match(part,/Auto-capture[\s\S]*Copy and paste[\s\S]*Download/);
+  for(const part of help.split('<ol>').slice(1))assert.match(part,/Capture[\s\S]*Paste source[\s\S]*Import \.eml/);
   assert.ok(html.includes('Close this window to clear the queue.'));
   assert.doesNotMatch(html,/Capture sample|onclick=|<style>/);
 });
@@ -210,19 +222,20 @@ test('failed batch stops, retains error, counts retries, and does not resend suc
   assert.equal(els.send.textContent,'Send pending and retry failed reports');
   await ctx.send();
   assert.match(els.confirmText.textContent,/1 failed report/);
+  assert.match(els.confirmText.textContent,/check the Spamhaus Dashboard first/);
   assert.deepEqual(ctx.posts,['Already done','Newest','Newest','Older'].map(source));
   counts(els,3,0,3,0);
 });
 
 test('capture failure never opens help and successful capture leaves explicit help choice intact',async()=>{
   const ctx=await ready(),{els}=ctx;
-  els.help.open=false;
+  assert.equal(els.help.hidden,true);
   await ctx.capture({headersOnly:true});
-  assert.equal(els.help.open,false);
+  assert.equal(els.help.hidden,true);
   assert.match(els.notice.textContent,/Only headers/);
-  els.help.open=true;
+  els.emptyGuide.onclick();
   await ctx.capture({raw:source('Captured')});
-  assert.equal(els.help.open,true);
+  assert.equal(els.help.hidden,false);
   counts(els,1,1,0,0);
 });
 
@@ -245,20 +258,21 @@ test('paste, file picker and drag and drop retain distinct messages without subm
   assert.equal(ctx.posts.length,0);
 });
 
-test('Stop during a post leaves the remaining rows pending',async()=>{
+test('confirmed batches show progress without a manual stop control',async()=>{
   const ctx=await ready(),{els}=ctx;
   ctx.add('Second in line');
   ctx.add('First in line');
-  const mock=global.fetch;
+  assert.equal(els.stop,undefined);
+  const mock=global.fetch,progress=[];
   global.fetch=async(url,opts)=>{
-    if(opts.method==='POST')els.stop.onclick();
+    if(opts.method==='POST')progress.push([els.progress.hidden,els.progress.value,els.progress.max,els.send.disabled]);
     return mock(url,opts);
   };
   await ctx.send();
-  counts(els,2,1,1,0);
-  assert.equal(ctx.posts.length,1);
-  assert.equal(els.stop.hidden,true);
-  assert.equal(els.send.textContent,'Send 1 report to Spamhaus');
+  assert.deepEqual(progress,[[false,0,2,true],[false,1,2,true]]);
+  assert.equal(els.progress.hidden,true);
+  assert.deepEqual(ctx.posts,['First in line','Second in line'].map(source));
+  counts(els,2,0,2,0);
 });
 
 test('preference read errors do not grant acceptance and write errors are visible',async()=>{
@@ -277,7 +291,7 @@ test('SpamCop controls work without API key or terms and stay independent of Spa
   const listeners=new Set(), sources=[];
   const event={addListener:f=>listeners.add(f),removeListener:f=>listeners.delete(f)};
   const tab={id:12,windowId:2,status:'complete',url:'https://www.spamcop.net/'};
-  chrome.permissions={request:async()=>true};
+  chrome.permissions={contains:async()=>true};
   chrome.windows={getLastFocused:async()=>({type:'normal',id:2}),update:async()=>{}};
   chrome.tabs={create:async()=>tab,update:async()=>{},get:async()=>tab,onRemoved:event,onUpdated:event};
   chrome.scripting={executeScript:async ({args})=>{
@@ -291,17 +305,20 @@ test('SpamCop controls work without API key or terms and stay independent of Spa
   const card=els.list.children[0];
   assert.equal(subject(card),'Hello ✨');
   assert.match(card.children.find(el=>el.tag==='small').textContent,/^Demo Team <sender@example\.invalid>/);
-  const details=card.children.find(el=>el.tag==='details');
+  const details=find(card,el=>el.tag==='details');
   details.open=true;
   details.ontoggle();
   assert.equal(details.children.at(-1).textContent,original);
-  const [button,state]=card.children.find(el=>el.className==='scrow').children;
+  const [controls,state]=card.children.find(el=>el.className==='scrow').children;
+  const button=controls.children[0];
   const label=button.children[0];
   assert.equal(label.textContent,'Prepare SpamCop');
+  assert.equal(button.className,'scbutton');
   assert.equal(els.send.disabled,true);
   await button.onclick();
   assert.equal(label.textContent,'View SpamCop');
-  assert.equal(state.textContent,'Tab open');
+  assert.equal(button.className,'scbutton open');
+  assert.equal(state.textContent,'Form filled');
   assert.equal(badge(card),'Spamhaus · Pending');
   counts(els,1,1,0,0);
   assert.equal(ctx.posts.length,0);
@@ -314,7 +331,7 @@ test('SpamCop controls work without API key or terms and stay independent of Spa
   card.children[0].children[1].onclick();
   assert.equal(listeners.size,0);
   ctx.add('Next');
-  await els.list.children[0].children.at(-1).children[0].onclick();
+  await els.list.children[0].children.at(-1).children[0].children[0].onclick();
   els.clear.onclick();
   assert.equal(els.clearDialog.open,true);
   els.clearConfirm.onclick();
@@ -325,7 +342,8 @@ test('large SpamCop source remains eligible for Spamhaus',async()=>{
   const ctx=await ready(),{els}=ctx;
   els.paste.value=source()+'A'.repeat(50000);
   els.add.onclick();
-  const [button,status]=els.list.children[0].children.at(-1).children;
+  const [controls,status]=els.list.children[0].children.at(-1).children;
+  const button=controls.children[0];
   assert.equal(button.disabled,true);
   assert.equal(status.textContent,'Too large for SpamCop');
   assert.equal(els.send.disabled,false);
@@ -334,7 +352,7 @@ test('large SpamCop source remains eligible for Spamhaus',async()=>{
 });
 
 const orgLine=card=>card.children.find(el=>el.className==='orgrow');
-const checkbox=card=>orgLine(card).children[0].children[0];
+const checkbox=card=>find(orgLine(card),el=>el.tag==='input');
 const original=name=>source(name)+' Additional content for the minimum message size.';
 function addOrg(ctx,name){
   const {els}=ctx;
@@ -370,6 +388,7 @@ test('Spam.org is optional, default off, disabled and unchecked without a key or
   await els.orgCheck.onclick();
   assert.deepEqual(ctx.orgPosts,[{body:'',auth:'Bearer org-only'}]);
   assert.equal(els.orgLookup.className,'ok');
+  assert.deepEqual(ctx.permissions,[]);
   assert.equal(box.disabled,true);
   assert.equal(ctx.state.session.spamorgApiKey,undefined);
   await els.orgSave.onclick();
@@ -394,18 +413,31 @@ test('Spam.org is optional, default off, disabled and unchecked without a key or
   assert.equal(box.disabled,true);
   assert.equal(box.checked,false);
 });
-test('optional access denial blocks only Spam.org and no credentials leave the device',async()=>{
+test('restricted site access blocks only Spam.org without requesting permissions or sending credentials',async()=>{
   const ctx=await ready(),{els}=ctx;
   ctx.refuse=true;
   await enableOrg(ctx);
   await els.orgCheck.onclick();
-  assert.deepEqual(ctx.permissions[0],{origins:['https://api.spam.org/*']});
+  assert.deepEqual(ctx.permissions,[]);
+  assert.match(els.orgKeyInfo.textContent,/api\.spam\.org/);
   assert.equal(ctx.orgPosts.length,0);
   assert.equal(ctx.state.session.spamorgApiKey,undefined);
   ctx.add('Spamhaus only');
   await ctx.send();
   assert.equal(ctx.posts.length,1);
 });
+test('a blank Spamhaus receipt pauses delivery without unlocking Spam.org',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  await enableOrg(ctx);
+  addOrg(ctx,'Blank receipt');
+  const respond=global.fetch;
+  global.fetch=async(url,opts)=>url.endsWith('/add/email')?Response.json({id:'  \t '}):respond(url,opts);
+  await ctx.send();
+  counts(els,1,0,0,1);
+  assert.match(els.notice.textContent,/Unconfirmed/);
+  assert.equal(ctx.orgPosts.length,0);
+});
+
 test('Spamhaus failure gates Spam.org, 208 permits the selected second step, retries never repeat either success',async()=>{
   const ctx=await ready(),{els}=ctx;
   await enableOrg(ctx);
@@ -426,15 +458,29 @@ test('Spamhaus failure gates Spam.org, 208 permits the selected second step, ret
   assert.equal(checkbox(card).disabled,true);
   assert.equal(checkbox(card).checked,true);
   assert.equal(els.send.textContent,'Retry 1 failed report');
-  assert.equal(els.reasonArea.hidden,true);
-  els.reason.value='';
+  assert.match(els.reasons.textContent,/Spamhaus .*unsolicited email/);
+  assert.match(els.reasons.textContent,/Spam.org — Not Subscribed/);
   await ctx.send();
+  assert.equal(els.reasons.textContent,'Spam.org — Not Subscribed');
   assert.equal(ctx.checks,2);
   assert.equal(ctx.posts.length,2);
   assert.deepEqual(ctx.orgPosts,Array(2).fill({body:original('A'),auth:'Bearer org-only'}));
   counts(els,1,0,1,0);
   assert.equal(els.send.disabled,true);
 });
+test('confirmation names both dashboards when both services have retries',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  await enableOrg(ctx);
+  ctx.add('Spamhaus failure');
+  addOrg(ctx,'Spam.org failure');
+  ctx.answers.push(200,400);
+  ctx.orgAnswers.push(400);
+  await ctx.send();
+  counts(els,2,0,0,2);
+  await ctx.send();
+  assert.match(els.confirmText.textContent,/check the Spamhaus Dashboard and Spam.org My Complaints first/);
+});
+
 test('paused retries survive key removal, new reports, restoring access and a mixed batch',async()=>{
   const ctx=await ready(),{els}=ctx;
   await enableOrg(ctx);
@@ -490,22 +536,20 @@ test('a new Spamhaus lookup failure cannot block previously accepted Spam.org re
   assert.deepEqual(ctx.posts,[original('Accepted')]);
   assert.deepEqual(ctx.orgPosts.map(p=>p.body),[original('Accepted'),original('Accepted')]);
 });
-test('stopping between services leaves only the selected second step to complete',async()=>{
+test('Spam.org rate limit leaves later second steps pending while Spamhaus continues',async()=>{
   const ctx=await ready(),{els}=ctx;
   await enableOrg(ctx);
-  addOrg(ctx,'One');
-  const fetchMock=global.fetch;
-  global.fetch=async(url,opts)=>{
-    if(url.endsWith('/add/email'))els.stop.onclick();
-    return fetchMock(url,opts);
-  };
+  addOrg(ctx,'Later');
+  addOrg(ctx,'First');
+  ctx.orgAnswers.push(429);
   await ctx.send();
-  counts(els,1,1,0,0);
-  assert.equal(ctx.orgPosts.length,0);
+  counts(els,2,1,0,1);
+  assert.deepEqual(ctx.orgPosts.map(p=>p.body),[original('First')]);
+  assert.deepEqual(ctx.posts,['First','Later'].map(original));
   await ctx.send();
-  assert.equal(ctx.posts.length,1);
-  assert.equal(ctx.orgPosts.length,1);
-  counts(els,1,0,1,0);
+  assert.equal(ctx.posts.length,2);
+  assert.deepEqual(ctx.orgPosts.map(p=>p.body),['First','First','Later'].map(original));
+  counts(els,2,0,2,0);
 });
 test('one bad original waits while an unrelated message completes both steps',async()=>{
   const ctx=await ready(),{els}=ctx;
@@ -532,6 +576,7 @@ test('saved optional key, permissions and terms restore independently without re
   counts(reopened.els,0,0,0,0);
   assert.equal(reopened.els.orgKeyText.textContent,'Key saved');
   assert.equal(reopened.els.orgOk.checked,true);
+  assert.equal(reopened.els.orgKey.placeholder,'Leave blank to keep the current key');
   assert.equal(reopened.els.orgRemember.checked,true);
   addOrg(reopened,'Another');
   await reopened.els.forget.onclick();
@@ -606,4 +651,269 @@ test('About opens and closes without changing the queue, contacting a service or
   assert.equal(requests,0);
   assert.deepEqual(ctx.permissions,[]);
   assert.deepEqual([state.session,state.local],prefs);
+});
+
+function browser(ctx,tab){
+  const captures=[];
+  chrome.windows={getLastFocused:async options=>{
+    assert.deepEqual(options,{windowTypes:['normal']});
+    return {id:12,type:'normal'};
+  }};
+  chrome.tabs={query:async options=>{
+    assert.deepEqual(options,{active:true,windowId:12});
+    return [tab];
+  }};
+  chrome.scripting={executeScript:async({target,func})=>{
+    assert.equal(func.name,'visibleSource');
+    captures.push(target.tabId);
+    return [{result:{raw:original('From browser')}}];
+  }};
+  return captures;
+}
+
+test('toolbar, Capture and injected source reader agree on supported webmail origins',async()=>{
+  const ctx=await ready();
+  let click;
+  const launches=[];
+  const worker=fs.readFileSync(new URL('../extension/worker.js',import.meta.url),'utf8');
+  vm.runInNewContext(worker,{URL,chrome:{
+    action:{onClicked:{addListener:fn=>{click=fn}}},
+    runtime:{getURL:path=>path,getContexts:async()=>[]},
+    windows:{create:async win=>launches.push(win.url)}
+  }});
+  const supported=['https://mail.google.com','https://outlook.live.com',
+    'https://outlook.office.com','https://outlook.office365.com'];
+  const raw=source('Example');
+  document.getSelection=()=>raw;
+  for(const origin of [...supported,'http://mail.google.com','https://outlook.live.com.invalid','https://example.invalid']){
+    const allowed=supported.includes(origin);
+    const tab={id:23,url:origin+'/'};
+    click(tab);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(launches.pop(),'report.html#'+(allowed?23:0),origin);
+    const calls=browser(ctx,tab);
+    await ctx.els.capture.onclick();
+    assert.deepEqual(calls,allowed?[23]:[],origin);
+    location.origin=origin;
+    assert.deepEqual(visibleSource(),allowed?{raw}:{},origin);
+  }
+});
+
+test('overlapping toolbar captures keep both originals and stay busy until both finish',async t=>{
+  const ctx=await ready(),{els}=ctx;
+  const pending=new Map();
+  chrome.scripting={executeScript:({target})=>new Promise(resolve=>pending.set(target.tabId,resolve))};
+  for(const id of [41,42])ctx.listener({capture:id},{id:chrome.runtime.id});
+  assert.deepEqual([...pending.keys()],[41,42]);
+  pending.get(42)([{result:{raw:source('Second')}}]);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(els.capture.disabled,true);
+  counts(els,1,1,0,0);
+  pending.get(41)([{result:{raw:source('First')}}]);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(els.capture.disabled,false);
+  counts(els,2,2,0,0);
+  assert.deepEqual(els.list.children.map(subject).sort(),['First','Second']);
+  const highlighted=els.list.children.find(card=>card.attributes['data-capture']);
+  t.diagnostic('Final highlight after reverse completion: '+subject(highlighted));
+  assert.equal(ctx.posts.length,0);
+});
+
+test('Capture uses the active tab of the last normal window and ignores rapid clicks',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  const calls=browser(ctx,{id:23,url:'https://mail.google.com/mail/u/0/?view=om'});
+  const started=els.capture.onclick();
+  assert.equal(els.capture.disabled,true);
+  els.capture.onclick();
+  await started;
+  assert.deepEqual(calls,[23]);
+  assert.equal(els.capture.disabled,false);
+  assert.equal(els.captureLabel.textContent,'✓ Added');
+  const first=els.list.children[0];
+  assert.equal(first.attributes['data-capture'],'added');
+  await ctx.send();
+  ctx.add('Another');
+  first.offsetTop=140;
+  await ctx.capture({raw:original('From browser')});
+  counts(els,2,1,1,0);
+  assert.equal(els.list.scrollTop,140);
+  assert.equal(els.captureLabel.textContent,'✓ Already added');
+  assert.equal(first.attributes['data-capture'],'duplicate');
+  assert.equal(badge(first),'Spamhaus · Submitted');
+  assert.deepEqual(ctx.permissions,[]);
+  assert.deepEqual(ctx.posts,[original('From browser')]);
+});
+
+test('Settings has no webmail access controls and Outlook capture uses existing access',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  const calls=browser(ctx,{id:23,url:'https://outlook.live.com/mail/0/'});
+  els.keyToggle.onclick();
+  assert.doesNotMatch(html,/webmailAccess|grantAccess|Webmail access for Capture/);
+  els.done.onclick();
+  assert.deepEqual(calls,[]);
+  await els.capture.onclick();
+  assert.deepEqual(ctx.permissions,[]);
+  assert.deepEqual(calls,[23]);
+  counts(els,1,1,0,0);
+  assert.equal(ctx.posts.length,0);
+});
+
+test('masked, unsupported and discarded tabs only change the Capture label',async()=>{
+  for(const tab of [{id:23},{id:23,url:'https://mail.google.com.example.invalid/mail/'},
+    {id:23,url:'https://mail.google.com/',discarded:true},undefined]){
+    const ctx=await ready(),{els}=ctx;
+    const calls=browser(ctx,tab);
+    const notice=els.notice.textContent;
+    await els.capture.onclick();
+    assert.equal(els.access,undefined);
+    assert.deepEqual(calls,[]);
+    assert.equal(els.capture.disabled,false);
+    assert.equal(els.captureLabel.textContent,'No source found');
+    assert.equal(els.notice.textContent,notice);
+    counts(els,0,0,0,0);
+    assert.deepEqual(ctx.permissions,[]);
+    await ctx.capture({raw:original('Toolbar')});
+    counts(els,1,1,0,0);
+  }
+});
+
+
+test('capture errors stay local, re-enable the button and never display browser internals',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  browser(ctx,{id:12,url:'https://mail.google.com/'});
+  chrome.scripting.executeScript=async()=>{throw Error('sensitive browser details')};
+  await els.capture.onclick();
+  assert.equal(els.captureLabel.textContent,'Capture failed');
+  assert.doesNotMatch(els.notice.textContent,/sensitive/);
+  assert.equal(els.capture.disabled,false);
+  await ctx.capture({large:true});
+  assert.equal(els.captureLabel.textContent,'Too large');
+  await ctx.capture({headersOnly:true});
+  assert.match(els.notice.textContent,/Only headers/);
+  counts(els,0,0,0,0);
+});
+
+test('settings and shared help replace the review view and preserve its queue and scroll',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  ctx.add('Keep');
+  els.list.scrollTop=73;
+  els.keyToggle.onclick();
+  assert.equal(els.review.hidden,true);
+  assert.equal(els.done.hidden,false);
+  assert.equal(els.settings.hidden,false);
+  await ctx.capture({raw:original('While in settings')});
+  assert.equal(els.settings.hidden,false);
+  document.onkeydown({key:'Escape'});
+  assert.equal(els.review.hidden,false);
+  assert.equal(els.list.scrollTop,73);
+  counts(els,2,2,0,0);
+  global.innerWidth=520;
+  global.innerHeight=743;
+  for(const name of ['capture','paste','file']){
+    els[name+'Info'].onclick();
+    assert.equal(els.infoPanel.hidden,false);
+    assert.equal(els[name+'Tip'].hidden,false);
+    assert.equal(els.guide.hidden,false);
+    els.guide.onclick();
+    assert.equal(els.infoPanel.hidden,true);
+    assert.equal(els.review.hidden,true);
+    assert.equal(els.help.hidden,false);
+    els.done.onclick();
+    assert.equal(els.help.hidden,true);
+    assert.equal(els.list.scrollTop,73);
+  }
+  const card=els.list.children[0];
+  for(const [name,label] of [['haus','About Spamhaus'],['org','Why use Spam.org?'],['cop','Why use SpamCop?']]){
+    const info=find(card,c=>c.attributes['aria-label']===label);
+    info.onclick();
+    assert.equal(els[name+'Tip'].hidden,false);
+    assert.equal(els.guide.hidden,true);
+    document.onkeydown({key:'Escape'});
+    assert.equal(els.infoPanel.hidden,true);
+    assert.equal(document.activeElement,info);
+  }
+  assert.equal(checkbox(card).checked,false);
+  assert.deepEqual(ctx.permissions,[]);
+  assert.equal(ctx.posts.length,0);
+});
+
+test('one privacy disclosure and fixed reasons match the selected services',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  assert.doesNotMatch(html,/id="reason"/);
+  const disclosure='Each report includes the complete original email. Spam.org may share it with the sender and make the subject public. Skip sensitive mail.';
+  const reason='I received this unsolicited email and suspect it is spam.';
+  ctx.add('First');
+  await ctx.send();
+  assert.equal(ctx.lastReason,reason);
+  assert.equal(els.reasons.textContent,'Spamhaus — '+reason);
+  assert.equal(els.warning.textContent,disclosure);
+  await enableOrg(ctx);
+  addOrg(ctx,'Both');
+  await ctx.send();
+  assert.equal(els.reasons.textContent,'Spamhaus — '+reason+'\nSpam.org — Not Subscribed');
+  assert.equal(els.privacy.textContent,disclosure);
+  assert.equal(els.warning.textContent,disclosure);
+});
+
+test('Paste source then Capture recognizes different line endings and keeps the pasted original',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  const pasted=original('From browser').replaceAll('\r\n','\n')+'\n';
+  els.paste.value=pasted;
+  els.add.onclick();
+  const card=els.list.children[0];
+  browser(ctx,{id:23,url:'https://mail.google.com/mail/u/0/?view=om'});
+  await els.capture.onclick();
+  counts(els,1,1,0,0);
+  assert.equal(els.captureLabel.textContent,'✓ Already added');
+  assert.equal(els.list.children[0],card);
+  assert.equal(card.attributes['data-capture'],'duplicate');
+  await ctx.send();
+  assert.deepEqual(ctx.posts,[pasted]);
+  await ctx.capture({raw:original('From browser')+'\r\n\r\n'});
+  counts(els,1,0,1,0);
+  assert.equal(els.send.disabled,true);
+});
+
+test('toolbar capture, clipboard, manual paste and file import share one duplicate check',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  const raw=original('Same message');
+  await ctx.capture({raw});
+  const copy=raw.replaceAll('\r\n','\n').replace('Same message','Same\n\tmessage');
+  document.onpaste({clipboardData:{getData:()=>copy},preventDefault(){},target:{closest:()=>false}});
+  els.paste.value=copy;
+  els.add.onclick();
+  els.files.files=[new File([copy+'\n'],'same.eml')];
+  await els.files.onchange();
+  counts(els,1,1,0,0);
+  await ctx.send();
+  assert.deepEqual(ctx.posts,[raw]);
+  els.list.children[0].children[0].children[1].onclick();
+  await ctx.capture({raw:copy});
+  counts(els,1,1,0,0);
+  assert.equal(els.captureLabel.textContent,'✓ Added');
+});
+
+test('similar deliveries and reused Message-IDs do not mask distinct messages',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  const raw='Message-ID: <same@example.invalid>\r\nReceived: by mx1\r\n'+original('Same subject');
+  for(const text of [raw,raw.replace('mx1','mx2'),raw.replace('Test message','Test  message'),
+    raw.replace('same@','new@'),raw.replace('Test message','Different body')]){
+    await ctx.capture({raw:text});
+  }
+  counts(els,5,5,0,0);
+});
+
+test('recapture across formats preserves the original and retries only Spam.org',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  await enableOrg(ctx);
+  const card=addOrg(ctx,'Retry');
+  ctx.orgAnswers.push(429);
+  await ctx.send();
+  await ctx.capture({raw:original('Retry').replaceAll('\r\n','\n')});
+  counts(els,1,0,0,1);
+  assert.equal(checkbox(card).checked,true);
+  await ctx.send();
+  assert.deepEqual(ctx.posts,[original('Retry')]);
+  assert.match(els.confirmText.textContent,/check Spam.org My Complaints first/);
+  assert.deepEqual(ctx.orgPosts.map(p=>p.body),[original('Retry'),original('Retry')]);
 });

@@ -18,7 +18,7 @@ export function keyPanel(service,run,refresh){
   function resetInput(){
     key.value='';
     remember.checked=persistent;
-    key.placeholder=present?'Blank keeps current key':'Paste your key here';
+    key.placeholder=present?'Leave blank to keep the current key':'Paste your key here';
   }
   function update(busy){
     el('keyText').textContent=present?(persistent?'Key saved':'Key in session'):'Not configured';
@@ -33,6 +33,11 @@ export function keyPanel(service,run,refresh){
     else if(!ok.checked)ok.focus();
     else el('check').focus();
   }
+  async function checkAccess(){
+    allowed=await chrome.permissions.contains(orgAccess).catch(()=>false);
+    if(!allowed)info.textContent='Allow api.spam.org in your browser’s extension settings, then select Check API.';
+    return allowed;
+  }
   async function load(){
     try{
       const saved=await readKey(service);
@@ -44,10 +49,7 @@ export function keyPanel(service,run,refresh){
       storageError=true;
       info.textContent='Could not read the stored key. Try Forget key and enter it again.';
     }
-    if(org&&present){
-      allowed=await chrome.permissions.contains(orgAccess).catch(()=>false);
-      if(!allowed)info.textContent='Use Check API to allow access to api.spam.org.';
-    }
+    if(org&&present)await checkAccess();
     resetInput();
     resetLookup();
   }
@@ -66,7 +68,7 @@ export function keyPanel(service,run,refresh){
       if(ok.checked)await chrome.storage.local.set({[termsId]:true});
       else await chrome.storage.local.remove(termsId);
       note.className='';
-      note.textContent=ok.checked?'Remembered in this browser profile.':'Acceptance cleared.';
+      note.textContent='';
     }catch{
       note.className='error';
       note.textContent='Could not save this change. Your choice only applies to this window.';
@@ -79,13 +81,7 @@ export function keyPanel(service,run,refresh){
       info.textContent='Paste only the token, without spaces or Bearer.';
       return;
     }
-    if(org){
-      allowed=await chrome.permissions.request(orgAccess).catch(()=>false);
-      if(!allowed){
-        info.textContent='Site access denied. Allow api.spam.org to use Spam.org.';
-        return;
-      }
-    }
+    if(org&&!await checkAccess())return;
     info.textContent='';
     return input||(await readKey(service)).apiKey;
   }

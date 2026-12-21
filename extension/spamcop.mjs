@@ -49,10 +49,13 @@ export function spamCopTab(raw, render, api=chrome){
   const large=tooLarge(raw);
   function show(next, message){
     phase=next;
+    const retry=next==='failed'||next==='occupied';
+    const hasTab=tabId!==undefined;
     if(!disposed)render({
-      label: ['failed','occupied'].includes(next) ? 'Retry SpamCop' :
-        tabId===undefined ? 'Prepare SpamCop' : 'View SpamCop',
-      message, phase, disabled:large || next==='large' || (next==='opening' && tabId===undefined)
+      hasTab,retry,
+      label: retry ? 'Retry SpamCop' :
+        hasTab ? 'View SpamCop' : 'Prepare SpamCop',
+      message, phase, disabled:large || next==='large' || (next==='opening' && !hasTab)
     });
   }
   function detach(){
@@ -92,7 +95,7 @@ export function spamCopTab(raw, render, api=chrome){
         state=write?.result;
       }
       switch(state){
-        case 'filled': return show('filled','Tab open');
+        case 'filled': return show('filled','Form filled');
         case 'login': return show('login','Waiting for login');
         case 'split': return show('split','Select all-in-one form in SpamCop');
         case 'occupied': return show('occupied','Form already contains text');
@@ -124,10 +127,10 @@ export function spamCopTab(raw, render, api=chrome){
         return;
       }
       show('opening','Opening…');
-      // Request directly in the click handler so the browser receives the user gesture.
-      const granted=await api.permissions.request(access);
+      // Check for restricted site access before opening a tab.
+      const granted=await api.permissions.contains(access);
       if(disposed || token!==revision)return;
-      if(!granted){show('failed','Permission denied');return}
+      if(!granted){show('failed','Check SpamCop site access in your browser');return}
       // The extension itself is a popup. Open in a regular browsing window.
       const win=await api.windows.getLastFocused({windowTypes:['normal']}).catch(()=>null);
       if(disposed)return;

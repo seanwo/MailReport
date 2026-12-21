@@ -1,4 +1,4 @@
-export const MAX=150000;
+const MAX=150000;
 const api='https://submit.spamhaus.org/portal/api/v1/';
 
 // Decode RFC 2047 words only for the review card. Keep the original for every service.
@@ -50,7 +50,7 @@ function displayHeader(value, sender=false){
 
 export function inspect(raw){
   const bytes=new TextEncoder().encode(raw).length;
-  if(bytes>MAX) throw Error('Over 150 KB. No data sent. Consider reporting just the suspicious domain in the portal.');
+  if(bytes>MAX) throw Error('This message exceeds the 150 KB limit. No data was sent. Mail Report requires the complete original email and cannot truncate it.');
   const [head,...body]=raw.split(/\r?\n\r?\n/);
   if(!body.join('').trim() || !/^from:[ \t]*\S/im.test(head) ||
      !/^(received|date|message-id|return-path):/im.test(head) ||
@@ -86,7 +86,7 @@ export function visibleSource(){
     if(!/^from:[ \t]*\S/im.test(head)||!separator||!text.slice(separator.index).trim()){
       headersOnly=true;return;
     }
-    if(text.length>150000){tooLarge=true;return}
+    if(text.length>150000||new TextEncoder().encode(text).length>150000){tooLarge=true;return}
     return {raw:text};
   }
   // A deliberate selection works even when a provider changes the source UI.
@@ -151,7 +151,7 @@ export async function checkApi(key){
   for(const scope of ['email','*']){
     for(const category of ['spam','source-of-spam']){
       if(data.some(t=>t?.type===scope&&t.code===category)){
-        return {category,label:'Lookup succeeded. Email category: '+category+'.'};
+        return {category};
       }
     }
   }
@@ -171,7 +171,7 @@ function rejection(data, status, code, category){
   if(/threat[ _-]?type|category/.test(text)) message='Threat category rejected. Check the Spamhaus portal.';
   else if(/too old|older than|expired (email|message)/.test(text)) return sourceError('Message appears too old. Choose recent spam.');
   else if(/unauth|invalid token|api key|invalid key/.test(text))message='Credential error. Run Check API.';
-  else if(/reason/.test(text))message='Reason rejected. Edit the reason to describe this message.';
+  else if(/reason/.test(text))message='Reason rejected. Report this message through the Spamhaus portal.';
   else if(/too large|too long|size limit/.test(text))return sourceError('Size rejected. Do not truncate the original.');
   else if(/parse email|source|header|mime|mail content|raw email|message body/.test(text))
     return sourceError('Email source rejected. Use the original .eml file with intact headers and body.');
@@ -191,13 +191,13 @@ export async function submit(key, raw, reason, category){
     r=await fetch(api+'submissions/add/email',{...request,method:'POST',body:JSON.stringify(payload)});
     const body=await r.text();
     try{data=JSON.parse(body)}catch{data={message:body.slice(0,500)}}
-  }catch{return {stop:true,label:'Delivery uncertain. Check Spamhaus history before retrying.'}}
+  }catch{return {stop:true,label:'Delivery uncertain. Check the Spamhaus Dashboard before retrying.'}}
   const code=r.ok ? Number(data?.status)||r.status : r.status;
   if(code===208)return {done:true,label:'Already reported'};
-  if(code===200 && r.ok && typeof data?.id==='string' && data.id)return {done:true,label:'Submitted',id:data.id};
+  if(code===200 && r.ok && typeof data?.id==='string' && data.id.trim())return {done:true,label:'Submitted',id:data.id};
   if(code===400||code===422)return rejection(data,r.status,code,category);
   if(code===413)return {label:'Too large for Spamhaus.'};
   if(code===401||code===403)return {stop:true,label:'Access denied. Check your API key and account.'};
   if(code===429)return {stop:true,label:'Rate limited. Wait before retrying.'};
-  return {stop:true,label:'Unconfirmed (HTTP '+r.status+'). Check Spamhaus history before retrying.'};
+  return {stop:true,label:'Unconfirmed (HTTP '+r.status+'). Check the Spamhaus Dashboard before retrying.'};
 }

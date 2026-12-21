@@ -1,3 +1,21 @@
+// Compare temporary strings only. Webmail, the clipboard and .eml files
+// can represent line breaks and header continuations differently.
+function comparisonSource(raw){
+  const text=raw.replace(/\r\n?/g,'\n').trimEnd();
+  const split=text.indexOf('\n\n');
+  if(split<0)return text;
+  const headers=text.slice(0,split).replace(/\n[ \t]+/g,' ').replace(/[ \t]+/g,' ');
+  return headers+text.slice(split);
+}
+
+export function findDuplicate(rows,raw){
+  if(!rows.length)return;
+  const exact=rows.find(row=>row.raw===raw);
+  if(exact)return exact;
+  const source=comparisonSource(raw);
+  return rows.find(row=>comparisonSource(row.raw)===source);
+}
+
 // Each row has one Spamhaus state and an optional Spam.org state.
 // The visible counts are messages, whereas the confirmation counts service calls.
 export function status(row){
@@ -31,7 +49,7 @@ export function plan(rows,orgReady){
 
 export function buttonLabel(batch){
   const n=batch.work.length;
-  if(!n)return batch.paused?'Review settings to resume':batch.counts.submitted?'All reports submitted':'Send to Spamhaus';
+  if(!n)return batch.paused?'Review Settings to resume':batch.counts.submitted?'All reports submitted':'Send to Spamhaus';
   if(batch.retries===n)return 'Retry '+n+' failed report'+(n===1?'':'s');
   if(batch.retries)return 'Send pending and retry failed reports';
   if(batch.org.fresh)return batch.haus.fresh?'Send to Spamhaus & Spam.org':'Complete Spam.org submissions';

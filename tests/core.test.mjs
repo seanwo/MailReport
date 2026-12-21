@@ -7,7 +7,7 @@ test('keeps message verbatim and unfolds summary',async()=>{
  assert.equal(await readFile(new File([raw],'demo.eml')),raw);
  assert.throws(()=>inspect('Hello world'));
  assert.throws(()=>inspect(raw.split('\r\n\r\n')[0]));
- assert.throws(()=>inspect(raw+'é'.repeat(75000)));
+ assert.throws(()=>inspect(raw+'é'.repeat(75000)),/150 KB limit.*cannot truncate/);
  await assert.rejects(readFile(new File([raw],'demo.msg')));
  await assert.rejects(readFile(new File([new Uint8Array([255])],'demo.eml')));
 });
@@ -68,7 +68,9 @@ test('exact Spamhaus endpoint, auth, payload, no credential forwarding',async()=
   assert.deepEqual(JSON.parse(opts.body),{threat_type:'source-of-spam',reason:'demo',source:{object:raw}});
   return Response.json({id:'demo'});
  };
- assert.equal((await submit('fake',raw,'demo','source-of-spam')).done,true);
+ const result=await submit('fake',raw,'demo','source-of-spam');
+ assert.equal(result.done,true);
+ assert.equal(result.id,'demo');
 });
 for(const code of [208,400,401,403,429,500]){
  test('response '+code,async()=>{
@@ -97,6 +99,12 @@ test('selected raw message works when the layout changes',()=>{
 test('headers alone are not sufficient for a report',()=>{
  assert.deepEqual(simulateSource({selection:raw.split('\r\n\r\n')[0]}),{headersOnly:true});
  assert.deepEqual(simulateSource({selection:raw+'1'.repeat(150000)}),{large:true});
+});
+test('capture measures the 150 KB boundary in UTF-8 bytes',()=>{
+ const exact=raw+'a'.repeat(150000-raw.length-4)+'😀';
+ assert.equal(inspect(exact).bytes,150000);
+ assert.equal(simulateSource({selection:exact}).raw,exact);
+ assert.deepEqual(simulateSource({selection:exact+'a'}),{large:true});
 });
 test('capture selected text in textarea',()=>{
  const activeElement={tagName:'TEXTAREA',value:raw,selectionStart:0,selectionEnd:raw.length};

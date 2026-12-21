@@ -1,5 +1,6 @@
 .DS_Store
 *.eml
+!/sample.eml
 *.msg
 *.mbox
 *.zip

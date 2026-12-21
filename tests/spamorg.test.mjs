@@ -68,6 +68,7 @@ test('unexpected receipts and errors do not mark success or echo server text',as
   assert.ok(!r.done);
   assert.doesNotMatch(r.label,/private/);
   assert.equal(!!r.stop,![400,413].includes(status));
+  if(status===429)assert.equal(r.label,'Spam.org rate limit reached (429). Try again later.');
  }
  global.fetch=async()=>{throw Error('private')};
  assert.match((await submitOrg('demo',raw)).label,/uncertain/);

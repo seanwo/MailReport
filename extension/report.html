@@ -8,12 +8,17 @@
 <script type="module" src="report.mjs"></script>
 </head>
 <body>
+<svg width="0" height="0" class="symbols" aria-hidden="true">
+  <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="information" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.3" stroke-width="2.2"/></symbol>
+</svg>
 <header>
   <img src="48.png" alt="" width="36" height="36">
-  <div class="identity"><strong>Mail Report</strong><small>Spam &amp; Abuse Reporting</small></div>
+  <div class="identity" id="identity"><strong>Mail Report</strong><small>Spam &amp; Abuse Reporting</small></div>
+  <h2 id="helpTitle" hidden>Webmail instructions</h2>
   <button id="dashToggle" aria-controls="dashMenu" aria-expanded="false">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18M8 16v-5M13 16V6M18 16V9"/></svg>
-    Dashboard <span class="arrow" aria-hidden="true"></span>
+    Dashboard <svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg>
   </button>
   <nav id="dashMenu" aria-label="Reporting dashboards" hidden>
     <a id="dashboard" href="https://submit.spamhaus.org/dashboard/" target="_blank" rel="noopener noreferrer">Spamhaus Dashboard ↗</a>
@@ -21,12 +26,12 @@
   </nav>
   <button id="keyToggle" aria-controls="settings" aria-expanded="false">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M9.4 4.6 10 2h4l.6 2.6 2.1 1.2 2.6-.8 2 3.5-2 1.9v3.2l2 1.9-2 3.5-2.6-.8-2.1 1.2L14 22h-4l-.6-2.6-2.1-1.2-2.6.8-2-3.5 2-1.9v-3.2l-2-1.9L4.7 5l2.6.8z"/></svg>
-    Settings <span class="arrow" aria-hidden="true"></span>
+    Settings
   </button>
+  <button id="done" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>Done</button>
 </header>
-<main>
-  <section class="panel" id="settings" hidden>
-    <div class="row space"><h2>API key settings</h2><button class="link" id="done">Done</button></div>
+<section id="settings" aria-label="Settings" hidden>
+  <div class="panel">
     <div class="row space keyLabel">
       <label for="key">Spamhaus API key</label>
       <span class="keystate" id="keyText">Not configured</span>
@@ -34,7 +39,6 @@
     <div class="row keylinks"><a href="https://auth.spamhaus.org/" target="_blank" rel="noopener noreferrer">Create account ↗</a> <a href="https://auth.spamhaus.org/account" target="_blank" rel="noopener noreferrer">Get API key ↗</a></div>
     <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key here">
     <label class="choice"><input type="checkbox" id="remember">Remember on this device</label>
-    <small>Only use this option on a trusted computer.</small>
     <div class="pair keyActions">
       <button class="primary" id="save">Use key</button><button class="danger" id="forget">Forget key</button>
     </div>
@@ -42,7 +46,7 @@
     <div class="row checkline"><button id="check">Check API</button><small id="lookup" role="status"></small></div>
     <hr>
     <label class="choice"><input type="checkbox" id="ok" autocomplete="off"><span>I accept the <a href="https://submit.spamhaus.org/terms-conditions/" target="_blank" rel="noopener noreferrer">Spamhaus terms</a></span></label>
-    <small id="termsInfo" role="status">Your choice is remembered in this browser profile.</small>
+    <small id="termsInfo" role="status"></small>
     <hr class="divider">
     <div class="row space keyLabel">
       <label for="orgKey">Spam.org API key <span>· Optional</span></label>
@@ -51,7 +55,6 @@
     <div class="row keylinks"><a href="https://spam.org/register" target="_blank" rel="noopener noreferrer">Create account ↗</a> <a href="https://www.spam.org/api" target="_blank" rel="noopener noreferrer">Get API key ↗</a></div>
     <input id="orgKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key here">
     <label class="choice"><input type="checkbox" id="orgRemember">Remember on this device</label>
-    <small>Only use this option on a trusted computer.</small>
     <div class="pair keyActions">
       <button class="primary" id="orgSave">Use key</button><button class="danger" id="orgForget">Forget key</button>
     </div>
@@ -59,18 +62,56 @@
     <div class="row checkline"><button id="orgCheck">Check API</button><small id="orgLookup" role="status"></small></div>
     <hr>
     <label class="choice"><input type="checkbox" id="orgOk" autocomplete="off"><span>I accept the <a href="https://spam.org/tos" target="_blank" rel="noopener noreferrer">Spam.org terms</a> and acknowledge the <a href="https://www.spam.org/privacy" target="_blank" rel="noopener noreferrer">privacy policy</a></span></label>
-    <small id="orgTermsInfo" role="status">Your choice is remembered in this browser profile.</small>
-  </section>
-
-  <div class="pair">
-    <button id="pasteToggle" aria-controls="pastePanel" aria-expanded="false">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5H5v17h14V5h-3M8 12h8M8 16h6"/><rect x="8" y="2" width="8" height="5" rx="1"/></svg>
-      Paste source <kbd>⌘V</kbd>
-    </button>
-    <button id="fileToggle" aria-controls="filePanel" aria-expanded="false">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v5h16v-5M12 16V3M6 9l6-6 6 6"/></svg>
-      Import .eml files <span class="arrow" aria-hidden="true"></span>
-    </button>
+    <small id="orgTermsInfo" role="status"></small>
+  </div>
+  <small class="reminders">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v3"/></svg>
+    <span>Only remember API keys on a trusted computer.<br>Your terms preferences are saved in this browser profile.</span>
+  </small>
+</section>
+<section id="help" aria-labelledby="helpTitle" hidden>
+  <p>Select your email provider to view instructions.</p>
+  <details>
+    <summary><svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg>Gmail</summary>
+    <ol>
+      <li><b>Capture</b> — Open the email and select <b>⋮ → Show original</b>. Leave the new tab open and click the Mail Report toolbar icon. If Mail Report already has access to the tab, you can also use <b>Capture</b>.</li>
+      <li><b>Paste source</b> — From the original message view, select <b>Copy to clipboard</b>, then select <b>Paste source</b> in Mail Report.</li>
+      <li><b>Import .eml</b> — Open the email and select <b>⋮ → Download message</b>. Select <b>Import .eml</b> or drag the saved file into Mail Report.</li>
+    </ol>
+  </details>
+  <details>
+    <summary><svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg>Outlook.com (Hotmail)</summary>
+    <ol>
+      <li><b>Capture</b> — Open the email and select <b>⋯ → View → View message source</b>. Leave the source visible and click the Mail Report toolbar icon. If Mail Report already has access to the tab, you can also use <b>Capture</b>.</li>
+      <li><b>Paste source</b> — Select and copy the entire message source, then select <b>Paste source</b> in Mail Report.</li>
+      <li><b>Import .eml</b> — Right-click the email and select <b>Download</b>. Select <b>Import .eml</b> or drag the saved file into Mail Report.</li>
+    </ol>
+  </details>
+  <p class="tip"><b>Tip</b> — Leave Mail Report open and repeat your preferred method to add multiple messages before submitting.</p>
+</section>
+<main id="review">
+  <div class="tools">
+    <div class="tool" id="captureGroup">
+      <button id="capture">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/><rect x="6" y="8" width="12" height="8" rx="1.5"/><path d="m7 9 5 4 5-4"/></svg>
+        <span id="captureLabel" role="status">Capture</span>
+      </button>
+      <button class="info" id="captureInfo" aria-label="Capture instructions"><svg aria-hidden="true"><use href="#information"/></svg></button>
+    </div>
+    <div class="tool">
+      <button id="pasteToggle" aria-controls="pastePanel" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5H5v17h14V5h-3M8 12h8M8 16h6"/><rect x="8" y="2" width="8" height="5" rx="1"/></svg>
+        Paste source
+      </button>
+      <button class="info" id="pasteInfo" aria-label="Paste instructions"><svg aria-hidden="true"><use href="#information"/></svg></button>
+    </div>
+    <div class="tool">
+      <button id="fileToggle" aria-controls="filePanel" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v5h16v-5M12 16V3M6 9l6-6 6 6"/></svg>
+        Import .eml <svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg>
+      </button>
+      <button class="info" id="fileInfo" aria-label="Import instructions"><svg aria-hidden="true"><use href="#information"/></svg></button>
+    </div>
   </div>
   <section class="panel expand" id="pastePanel" hidden>
     <label for="paste">Full original source</label>
@@ -86,25 +127,6 @@
     </div>
     <small>Maximum 150 KB per message.</small>
   </section>
-  <details id="help">
-    <summary>How to get a message from webmail</summary>
-    <div class="panel instructions">
-      <h3>Hotmail / Outlook.com</h3>
-      <ol>
-        <li><b>Auto-capture</b> — Open the email, select <b>⋯ → View → View message source</b>, then click the Mail Report extension icon.</li>
-        <li><b>Copy and paste</b> — Copy the entire message source, open Mail Report and select <b>Paste source</b> or press <b>⌘V</b>.</li>
-        <li><b>Download</b> — Right-click the email, select <b>Download</b> and save it as an <b>.eml</b> file. Select <b>Import .eml files</b> to choose or drag and drop your files.</li>
-      </ol>
-      <hr>
-      <h3>Gmail</h3>
-      <ol>
-        <li><b>Auto-capture</b> — Open the email, select <b>⋮ → Show original</b>, then click the Mail Report extension icon in the new tab.</li>
-        <li><b>Copy and paste</b> — Select <b>Copy to clipboard</b>, open Mail Report and select <b>Paste source</b> or press <b>⌘V</b>.</li>
-        <li><b>Download</b> — Select <b>⋮ → Download message</b>. Select <b>Import .eml files</b> to choose or drag and drop your files.</li>
-      </ol>
-      <p class="tip"><b>Tip</b> — To report multiple emails, leave Mail Report open and repeat your preferred capture method before submitting.</p>
-    </div>
-  </details>
   <div id="notice" role="status"></div>
   <div class="row space heading">
     <h2>Review queue <span id="count">0</span></h2><button id="clear">Clear all</button>
@@ -114,25 +136,53 @@
     <button id="jumpsubmitted" class="submitted" title="Includes already reported messages"><b id="submitted">0</b> Submitted</button>
     <button id="jumpfailed" class="failed"><b id="failed">0</b> Failed</button>
   </div>
-  <div id="list"></div>
-  <div id="empty">No messages added yet</div>
-  <fieldset id="controls">
-    <div id="reasonArea">
-      <label for="reason">Reason for all pending Spamhaus reports</label>
-      <textarea id="reason" rows="2" maxlength="3999" spellcheck="false">I received this unsolicited email and suspect it is spam.</textarea>
-    </div>
-    <small id="orgReason" hidden></small>
-    <p id="privacy">Spamhaus receives the entire original, including addresses, links and embedded attachments. Skip sensitive mail. Mailbox contents stay unchanged.</p>
-  </fieldset>
-  <button id="reviewTerms" class="link" hidden>Review terms in settings</button>
+  <div id="list" aria-label="Queued messages" role="region" tabindex="0"></div>
+  <div id="empty">
+    <strong>Capture your first message</strong>
+    <p>Open the original message source in webmail and click the Mail Report toolbar icon. If Mail Report already has access to the tab, you can also use <b>Capture</b>.</p>
+    <button id="emptyGuide" class="link">View webmail instructions</button>
+  </div>
+  <p id="privacy">Each report includes the complete original email. Spam.org may share it with the sender and make the subject public. Skip sensitive mail.</p>
+  <button id="reviewTerms" class="link" hidden>Review terms in Settings</button>
   <progress id="progress" hidden aria-label="Batch progress"></progress>
   <button id="send" class="primary" disabled>Send to Spamhaus</button>
-  <button id="stop" hidden>Stop after current report</button>
   <footer>
     <button id="openAbout" class="link" aria-haspopup="dialog" aria-controls="about">About</button>
     · <span id="footerVersion"></span> · Close this window to clear the queue.
   </footer>
 </main>
+<aside id="infoPanel" role="dialog" aria-label="Mail Report information" hidden>
+  <button class="link" id="dismissInfo" aria-label="Close information">×</button>
+  <div id="captureTip" hidden>
+    <h3>Capture a message</h3>
+    <p>Open the original message source and click the Mail Report toolbar icon. If Mail Report already has access to the tab, you can also use <b>Capture</b> here.</p>
+    <p>Repeat for each message you want to report. Duplicate messages already in the queue are skipped.</p>
+  </div>
+  <div id="pasteTip" hidden>
+    <h3>Paste a message</h3>
+    <p>Copy the complete original message source, including headers and body, then click <b>Paste source</b> or press <b>⌘V / Ctrl+V</b> in Mail Report.</p>
+  </div>
+  <div id="fileTip" hidden>
+    <h3>Import saved messages</h3>
+    <p>Download your emails as .eml files, then select them using <b>Import .eml</b> or drag and drop them into Mail Report.</p>
+    <p>Multiple files are supported. Maximum size is 150 KB per message.</p>
+  </div>
+  <div id="hausTip" hidden>
+    <h3>Improve spam detection</h3>
+    <p>Help identify spam campaigns and improve email filtering worldwide. Spamhaus is Mail Report’s primary reporting service.</p>
+  </div>
+  <div id="orgTip" hidden>
+    <h3>Escalate persistent abuse</h3>
+    <p>Reserve Spam.org for persistent spam or repeated unsolicited marketing you never subscribed to. File trackable complaints with responsible service providers.</p>
+    <p class="caution">Your email may be shared with the sender and the subject made public.</p>
+  </div>
+  <div id="copTip" hidden>
+    <h3>Report persistent spam</h3>
+    <p>Reserve SpamCop for repeated unsolicited bulk email. Help notify network administrators and improve SpamCop’s blocking list.</p>
+    <p>Your email is copied to SpamCop’s website, where you review and confirm the report.</p>
+  </div>
+  <button id="guide" class="link">View webmail instructions →</button>
+</aside>
 <dialog id="about" aria-labelledby="aboutTitle">
   <div class="aboutHeader">
     <img src="48.png" width="43" height="43" alt="">
@@ -192,6 +242,7 @@
     </tbody>
   </table>
   <p id="dependencies" hidden></p>
+  <p id="reasons"></p>
   <p id="warning"></p>
   <p>By confirming, you agree to the <a href="https://submit.spamhaus.org/terms-conditions/" target="_blank" rel="noopener noreferrer">Spamhaus terms</a><span id="orgConsent" hidden> and <a href="https://spam.org/tos" target="_blank" rel="noopener noreferrer">Spam.org terms</a></span> and confirm you reviewed the messages and have permission to share them.</p>
   <div class="row"><button id="cancelSend" autofocus>Cancel</button><button class="primary" id="confirmSend">Confirm submission</button></div>

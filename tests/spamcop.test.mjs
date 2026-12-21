@@ -78,7 +78,7 @@ function event(){
 }
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 function browser(){
-  const calls=[],focus=[],opened=[],requests=[];
+  const calls=[],focus=[],opened=[],accessChecks=[];
   const tabs={
     onUpdated:event(),onRemoved:event(),
     async create({url,windowId,active}){
@@ -89,7 +89,7 @@ function browser(){
     async get(id){return opened[id-1]},
     async update(id){focus.push(id)}
   };
-  const api={tabs,permissions:{async request(access){requests.push(access);return true}},
+  const api={tabs,permissions:{async contains(access){accessChecks.push(access);return true}},
     windows:{async getLastFocused(){return {type:'normal',id:4}},async update(){}},
     scripting:{async executeScript({target,func,args}){
       assert.equal(func,reportingPage);
@@ -111,24 +111,26 @@ function browser(){
     tabs.onUpdated.emit(id,{status:'complete'},tab);
     await settle();
   }
-  return {api,tabs,opened,requests,calls,focus,card,complete};
+  return {api,tabs,opened,accessChecks,calls,focus,card,complete};
 }
-test('no background access, optional exact permissions, denial and retry',async()=>{
+test('only reporting hosts are required, restricted SpamCop access blocks opening until restored',async()=>{
   const b=browser(),c=b.card();
   const manifest=JSON.parse(fs.readFileSync(new URL('../extension/manifest.json',import.meta.url)));
   assert.deepEqual(manifest.permissions,['activeTab','scripting','storage']);
-  assert.deepEqual(manifest.host_permissions,['https://submit.spamhaus.org/*']);
-  assert.deepEqual(manifest.optional_host_permissions,[home+'*','https://members.spamcop.net/*','https://api.spam.org/*']);
-  assert.equal(b.requests.length,0);
-  const request=b.api.permissions.request;
-  b.api.permissions.request=async()=>false;
+  assert.deepEqual(manifest.host_permissions,['https://submit.spamhaus.org/*','https://api.spam.org/*',
+    home+'*','https://members.spamcop.net/*']);
+  assert.equal(manifest.optional_host_permissions,undefined);
+  assert.equal(manifest.optional_permissions,undefined);
+  assert.equal(b.accessChecks.length,0);
+  const contains=b.api.permissions.contains;
+  b.api.permissions.contains=async()=>false;
   await c.open();
   assert.equal(c.view.label,'Retry SpamCop');
   assert.equal(b.opened.length,0);
-  b.api.permissions.request=request;
+  b.api.permissions.contains=contains;
   await c.open();
-  assert.deepEqual(b.requests,[{origins:[home+'*','https://members.spamcop.net/*']}]);
-  assert.equal(c.view.message,'Tab open');
+  assert.deepEqual(b.accessChecks,[{origins:[home+'*','https://members.spamcop.net/*']}]);
+  assert.equal(c.view.message,'Form filled');
 });
 test('two messages use separate tabs, double click and View never refill, close resets only its card',async()=>{
   const b=browser(),a=b.card('first'),c=b.card('second');
@@ -211,5 +213,5 @@ test('oversize messages cannot trigger host access',async()=>{
   const b=browser(),c=b.card('a'.repeat(50001));
   await c.open();
   assert.equal(c.view.disabled,true);
-  assert.equal(b.requests.length,0);
+  assert.equal(b.accessChecks.length,0);
 });
