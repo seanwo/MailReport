@@ -69,21 +69,19 @@ test('exact Spamhaus endpoint, auth, payload, no credential forwarding',async()=
   return Response.json({id:'demo'});
  };
  const result=await submit('fake',raw,'demo','source-of-spam');
- assert.equal(result.done,true);
- assert.equal(result.id,'demo');
+ assert.deepEqual(result,{outcome:'submitted',label:'Submitted'});
 });
 for(const code of [208,400,401,403,429,500]){
  test('response '+code,async()=>{
   global.fetch=async()=>Response.json({status:code},{status:code});
   const r=await submit('fake',raw,'demo','source-of-spam');
-  assert.equal(!!r.done,code===208);
-  assert.equal(!!r.stop,code!==208);
+  assert.equal(r.outcome,code===208?'submitted':code===500?'uncertain':'paused');
  });
 }
 test('unexpected or missing responses are never marked as sent',async()=>{
  for(const result of [async()=>new Response('<html>'),async()=>{throw Error()}]){
   global.fetch=result;
-  assert.equal((await submit('fake',raw,'demo','source-of-spam')).stop,true);
+  assert.equal((await submit('fake',raw,'demo','source-of-spam')).outcome,'uncertain');
  }
 });
 function simulateSource({selection='',origin='https://outlook.live.com',search='',nodes=[],activeElement=null,dialogs=[]}={}){
@@ -158,7 +156,7 @@ test('400 and 422 rejection hints never display source, token, or arbitrary resp
    const r=await submit('SecretToken',raw,'demo','spam');
    assert.match(r.label,pattern);assert.match(r.label,new RegExp('HTTP '+status));
    assert.doesNotMatch(r.label,/private|SecretToken|example.invalid/i);
-   assert.equal(n,1);assert.equal(r.stop,true);
+   assert.equal(n,1);assert.equal(r.outcome,message==='unable to parse email content'?'rejected':'paused');
   }
  }
 });

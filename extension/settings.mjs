@@ -1,9 +1,11 @@
 import {readKey,saveKey,forgetKey,IncompleteKeyMove} from './keys.mjs';
-import {checkApi} from './core.mjs';
+import {checkApi,validToken} from './core.mjs';
 import {checkOrg,orgAccess} from './spamorg.mjs';
 
+const moveError='Key storage may contain two copies. Select Forget Key and enter your key again.';
+
 // Each controller owns only its service's settings. Keys are read on demand.
-export function keyPanel(service,run,refresh){
+export function keyPanel(service,run){
   const org=service==='spamorg';
   const el=name=>document.getElementById(org?'org'+name[0].toUpperCase()+name.slice(1):name);
   const key=el('key'),remember=el('remember'),info=el('keyInfo'),ok=el('ok');
@@ -54,10 +56,10 @@ export function keyPanel(service,run,refresh){
       present=!!saved.apiKey;
       persistent=saved.remember;
       storageError=false;
-    }catch{
+    }catch(error){
       present=persistent=false;
       storageError=true;
-      info.textContent='Could not read the stored key. Try Forget Key and enter it again.';
+      info.textContent=error instanceof IncompleteKeyMove?moveError:'Could not read the stored key. Try Forget Key and enter it again.';
     }
     if(org&&present)await checkAccess();
     resetInput();
@@ -86,13 +88,13 @@ export function keyPanel(service,run,refresh){
   key.oninput=()=>{
     if(!storageError)info.textContent='';
     resetLookup();
-    refresh();
+    update(false);
   };
   function storageFailure(error,message){
     if(error instanceof IncompleteKeyMove){
       storageError=true;
       resetInput();
-      info.textContent='Key storage may contain two copies. Select Forget Key and enter your key again.';
+      info.textContent=moveError;
     }else if(!storageError)info.textContent=message;
   }
   remember.onchange=()=>run(async()=>{
@@ -113,13 +115,12 @@ export function keyPanel(service,run,refresh){
     const token=key.value.trim();
     if(!token||storageError)return;
     resetLookup();
-    if(!/^[!-~]+$/.test(token)){
+    if(!validToken(token)){
       info.textContent='Paste only the token, without spaces or Bearer.';
       return;
     }
-    if(org&&!await checkAccess())return;
-    info.textContent='';
     const result=await check(token);
+    if(!result)return;
     if(!result.category&&!result.ok){
       info.textContent=present?'Your previous key is unchanged.':'No key saved.';
       return;
@@ -147,6 +148,8 @@ export function keyPanel(service,run,refresh){
     }
   });
   async function check(token){
+    if(org&&!await checkAccess())return;
+    info.textContent='';
     lookup.className='';
     lookup.textContent='Checking API…';
     const result=await (org?checkOrg(token):checkApi(token));
@@ -157,13 +160,12 @@ export function keyPanel(service,run,refresh){
   recheck.onclick=()=>run(async()=>{
     if(!present||storageError||key.value.trim())return;
     resetLookup();
-    if(org&&!await checkAccess())return;
-    info.textContent='';
     try{
       const {apiKey}=await readKey(service);
       if(!apiKey){await load();return}
       await check(apiKey);
-    }catch{
+    }catch(error){
+      if(error instanceof IncompleteKeyMove)return storageFailure(error);
       lookup.className='error';
       lookup.textContent='Could not check the key. No email sent.';
     }

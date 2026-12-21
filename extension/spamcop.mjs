@@ -55,7 +55,7 @@ export function spamCopTab(raw, render, api=chrome){
       hasTab,retry,
       label: retry ? 'Retry SpamCop' :
         hasTab ? 'View SpamCop' : 'Prepare SpamCop',
-      message, phase, disabled:large || next==='large' || (next==='opening' && !hasTab)
+      message, phase, disabled:next==='large' || (next==='opening' && !hasTab)
     });
   }
   function detach(){
@@ -107,7 +107,7 @@ export function spamCopTab(raw, render, api=chrome){
     }
   }
   async function open(){
-    if(disposed || large || running || phase==='large')return;
+    if(disposed || running || phase==='large')return;
     running=true;
     const token=revision;
     try{

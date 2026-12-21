@@ -1,3 +1,5 @@
+export const requestTimeout=30000;
+export const validToken=key=>!!key&&/^[!-~]+$/.test(key);
 const MAX=150000;
 const api='https://submit.spamhaus.org/portal/api/v1/';
 
@@ -137,7 +139,7 @@ export function visibleSource(){
 // Never try a second category by automatically resending a message.
 function options(key){
   return {credentials:'omit',redirect:'error',cache:'no-store',
-    headers:{'Authorization':'Bearer '+key},signal:AbortSignal.timeout(30000)};
+    headers:{'Authorization':'Bearer '+key},signal:AbortSignal.timeout(requestTimeout)};
 }
 export async function checkApi(key){
   if(!key)return {label:'Enter your API key first.'};
@@ -168,7 +170,7 @@ function rejection(data, status, code, category){
   const text=fields.filter(v=>typeof v==='string').join(' ').toLowerCase();
   const tag='HTTP '+status+(status===code?'':' / API '+code)+' · '+category+' · ';
   // Message-specific errors need not pause unrelated reports.
-  const sourceError=detail=>({label:tag+detail,stop:true,messageOnly:true});
+  const sourceError=detail=>({label:tag+detail,outcome:'rejected'});
   let message='Request rejected. Field unknown. Check the report in the Spamhaus portal.';
   if(/threat[ _-]?type|category/.test(text)) message='Threat category rejected. Check the Spamhaus portal.';
   else if(/too old|older than|expired (email|message)/.test(text)) return sourceError('Message appears too old. Choose recent spam.');
@@ -178,7 +180,7 @@ function rejection(data, status, code, category){
   else if(/parse email|source|header|mime|mail content|raw email|message body/.test(text))
     return sourceError('Email source rejected. Use the original .eml file with intact headers and body.');
   else if(/json|encoding|utf-?8/.test(text))return sourceError('Request encoding rejected. Check the original .eml.');
-  return {label:tag+message,stop:true};
+  return {label:tag+message,outcome:'paused'};
 }
 
 export async function submit(key, raw, reason, category){
@@ -193,13 +195,13 @@ export async function submit(key, raw, reason, category){
     r=await fetch(api+'submissions/add/email',{...request,method:'POST',body:JSON.stringify(payload)});
     const body=await r.text();
     try{data=JSON.parse(body)}catch{data={message:body.slice(0,500)}}
-  }catch{return {stop:true,label:'Delivery uncertain. Check the Spamhaus Dashboard before retrying.'}}
+  }catch{return {outcome:'uncertain',label:'Delivery uncertain. Check the Spamhaus Dashboard before retrying.'}}
   const code=r.ok ? Number(data?.status)||r.status : r.status;
-  if(code===208)return {done:true,label:'Already reported'};
-  if(code===200 && r.ok && typeof data?.id==='string' && data.id.trim())return {done:true,label:'Submitted',id:data.id};
+  if(code===208)return {outcome:'submitted',label:'Already reported'};
+  if(code===200 && r.ok && typeof data?.id==='string' && data.id.trim())return {outcome:'submitted',label:'Submitted'};
   if(code===400||code===422)return rejection(data,r.status,code,category);
-  if(code===413)return {label:'Too large for Spamhaus.'};
-  if(code===401||code===403)return {stop:true,label:'Access denied. Check your API key and account.'};
-  if(code===429)return {stop:true,label:'Rate limited. Wait before retrying.'};
-  return {stop:true,label:'Unconfirmed (HTTP '+r.status+'). Check the Spamhaus Dashboard before retrying.'};
+  if(code===413)return {outcome:'rejected',label:'Too large for Spamhaus.'};
+  if(code===401||code===403)return {outcome:'paused',label:'Access denied. Check your API key and account.'};
+  if(code===429)return {outcome:'paused',label:'Rate limited. Wait before retrying.'};
+  return {outcome:'uncertain',label:'Unconfirmed (HTTP '+r.status+'). Check the Spamhaus Dashboard before retrying.'};
 }

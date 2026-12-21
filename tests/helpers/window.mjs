@@ -1,0 +1,176 @@
+import {setupStorage} from './storage-mock.mjs';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const html=fs.readFileSync(new URL('../../extension/report.html',import.meta.url),'utf8');
+const manifest=JSON.parse(fs.readFileSync(new URL('../../extension/manifest.json',import.meta.url)));
+let seq=0;
+const source = (subject='Example')=>'From: sender@example.invalid\r\nDate: 1 Jan 2025\r\nSubject: '+subject+'\r\n\r\nTest message.';
+class Element{
+  value=''; checked=false; className=''; children=[]; attributes={};
+  classList={toggle(){}};
+  style={};scrollTop=0;offsetTop=0;
+  removeAttribute(k){delete this.attributes[k]}
+  getBoundingClientRect(){return {left:20,width:16,top:50,bottom:66}}
+  contains(target){return target===this||this.children.some(c=>c.contains(target))}
+  append(el){this.children.push(el)}
+  prepend(el){el.remove();el.parent=this;this.children.unshift(el)}
+  remove(){if(this.parent)this.parent.children=this.parent.children.filter(el=>el!==this)}
+  replaceChildren(){this.children=[]}
+  focus(){global.document.activeElement=this}
+  setAttribute(k,v){this.attributes[k]=v}
+  showModal(){this.open=true}
+  close(value){this.returnValue=value;this.open=false;this.onclose?.()}
+}
+function profile(){
+  const state=setupStorage();
+  state.local={};
+  global.chrome.storage.local={
+    get:async k=>({[k]:state.local[k]}),
+    set:async values=>Object.assign(state.local,values),
+    remove:async k=>delete state.local[k]
+  };
+  return state;
+}
+async function launch(state=profile(),installed=manifest){
+  global.innerWidth=520;
+  global.innerHeight=743;
+  const els={};
+  for(const [,id,after] of html.matchAll(/<\w+\b[^>]*\bid="(\w+)"([^>]*)>/g)){
+    const el=els[id]=new Element();
+    el.hidden=after.includes('hidden');
+  }
+  for(const id of ['privacy','confirmTitle','confirmSend']){
+    els[id].textContent=html.match(new RegExp('id="'+id+'"[^>]*>([^<]+)'))[1];
+  }
+  global.document={createElementNS:(_,tag)=>Object.assign(new Element(),{tag}),getElementById:k=>els[k],createElement:tag=>Object.assign(new Element(),{tag})};
+  global.history={replaceState(){}};
+  global.location={hash:'',pathname:'/report.html'};
+  const ctx={els,state,posts:[],checks:0,answers:[],denied:false};
+  chrome.runtime.id='local-test';
+  chrome.runtime.getManifest=()=>installed;
+  chrome.runtime.onMessage.addListener=fn=>{ctx.listener=fn};
+  ctx.orgPosts=[];
+  ctx.orgChecks=[];
+  ctx.orgAnswers=[];
+  ctx.permissions=[];
+  chrome.permissions={
+    request:async access=>{ctx.permissions.push(access);return !ctx.refuse},
+    contains:async()=>!ctx.refuse
+  };
+  global.fetch=async(url,opts)=>{
+    if(url==='https://api.spam.org/v1/report'){
+      (opts.body?ctx.orgPosts:ctx.orgChecks).push({body:opts.body,auth:opts.headers.Authorization});
+      if(!opts.body&&ctx.orgCheckStatus)return Response.json({},{status:ctx.orgCheckStatus});
+      if(!opts.body)return Response.json({success:false,message:'Empty request body. Post the raw message with Content-Type: message/rfc822.'},{status:400});
+      const status=ctx.orgAnswers.shift()||200;
+      return Response.json({success:status===200,results:{duplicate:false,report_id:'mock',hash:'abc'}},{status});
+    }
+    if(url.endsWith('/lookup/threats-types')){
+      ctx.checks++;
+      assert.equal(opts.body,undefined);
+      if(ctx.denied)return Response.json({status:401},{status:401});
+      return Response.json([{type:'email',code:'spam'}]);
+    }
+    const payload=JSON.parse(opts.body);
+    assert.equal(payload.threat_type,'spam');
+    ctx.posts.push(payload.source.object);
+    ctx.lastReason=payload.reason;
+    const code=ctx.answers.shift()||200;
+    return Response.json(code===200?{id:'receipt'}:{status:code,message:'unable to parse email content'},{status:code});
+  };
+  await import('../../extension/report.mjs?window='+(++seq));
+  ctx.add=subject=>{els.paste.value=source(subject);els.add.onclick()};
+  ctx.accept=async()=>{els.ok.checked=true;await els.ok.onchange()};
+  ctx.save=async()=>{els.key.value='demo';els.key.oninput();await els.save.onclick()};
+  ctx.send=async(confirm=true)=>{
+    const done=els.send.onclick();
+    assert.equal(els.confirm.open,true);
+    assert.equal(els.confirmTitle.textContent,'Submit reports?');
+    assert.equal(els.confirmSend.textContent,'Confirm Submission');
+    assert.equal(els.send.textContent,'Submit Reports');
+    assert.equal(els.send.disabled,true);
+    (confirm?els.confirmSend:els.cancelSend).onclick();
+    await done;
+  };
+  ctx.capture=async result=>{
+    chrome.scripting={executeScript:async()=>[{result}]};
+    ctx.listener({capture:42},{id:chrome.runtime.id});
+    await new Promise(resolve=>setImmediate(resolve));
+  };
+  return ctx;
+}
+async function ready(){
+  const ctx=await launch();
+  await ctx.save();
+  await ctx.accept();
+  ctx.els.done.onclick();
+  return ctx;
+}
+function find(el,predicate){
+  if(predicate(el))return el;
+  for(const child of el.children){
+    const match=find(child,predicate);
+    if(match)return match;
+  }
+}
+const badge=card=>find(card,child=>child.className==='badge').textContent;
+const subject=card=>card.children[0].children[0].textContent;
+function counts(els,total,pending,submitted,failed){
+  assert.deepEqual(['count','pending','submitted','failed'].map(id=>Number(els[id].textContent)),[total,pending,submitted,failed]);
+}
+
+const orgLine=card=>card.children.find(el=>el.className==='orgrow');
+const checkbox=card=>find(orgLine(card),el=>el.tag==='input');
+function assertOrgOutcome(card,label){
+  const [option,hint,config]=orgLine(card).children;
+  const [choice,outcome,info]=option.children;
+  assert.equal(choice.hidden,true);
+  assert.equal(checkbox(card).disabled,true);
+  assert.equal(outcome.hidden,false);
+  assert.equal(outcome.attributes.role,'status');
+  assert.equal(outcome.textContent,'Spam.org · '+label);
+  assert.equal(hint.hidden,true);
+  assert.equal(config.hidden,true);
+  assert.equal(info.attributes['aria-label'],'Why use Spam.org?');
+}
+const original=name=>source(name)+' Additional content for the minimum message size.';
+function addOrg(ctx,name){
+  const {els}=ctx;
+  els.paste.value=original(name);
+  els.add.onclick();
+  const card=els.list.children[0];
+  const box=checkbox(card);
+  assert.equal(box.disabled,false);
+  assert.equal(box.checked,false);
+  box.checked=true;
+  box.onchange();
+  return card;
+}
+async function enableOrg(ctx){
+  const {els}=ctx;
+  els.orgKey.value='org-only';
+  els.orgKey.oninput();
+  await els.orgSave.onclick();
+  els.orgOk.checked=true;
+  await els.orgOk.onchange();
+}
+function browser(ctx,tab){
+  const captures=[];
+  chrome.windows={getLastFocused:async options=>{
+    assert.deepEqual(options,{windowTypes:['normal']});
+    return {id:12,type:'normal'};
+  }};
+  chrome.tabs={query:async options=>{
+    assert.deepEqual(options,{active:true,windowId:12});
+    return [tab];
+  }};
+  chrome.scripting={executeScript:async({target,func})=>{
+    assert.equal(func.name,'visibleSource');
+    captures.push(target.tabId);
+    return [{result:{raw:original('From browser')}}];
+  }};
+  return captures;
+}
+
+export {html,manifest,source,profile,launch,ready,find,badge,subject,counts,orgLine,checkbox,assertOrgOutcome,original,addOrg,enableOrg,browser};

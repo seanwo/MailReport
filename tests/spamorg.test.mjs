@@ -36,7 +36,7 @@ test('Spam.org receives only its own key, raw source and one fixed reason',async
   call={url,opts};
   return Response.json({success:true,results:{duplicate:false,report_id:'test',hash:'abc'}});
  };
- assert.deepEqual(await submitOrg('org-key',raw),{done:true,label:'Submitted'});
+ assert.deepEqual(await submitOrg('org-key',raw),{outcome:'submitted',label:'Submitted'});
  assert.equal(call.url,'https://api.spam.org/v1/report');
  assert.equal(call.opts.method,'POST');
  assert.equal(call.opts.body,raw);
@@ -46,14 +46,14 @@ test('Spam.org receives only its own key, raw source and one fixed reason',async
  assert.equal(call.opts.redirect,'error');
  assert.equal(call.opts.referrerPolicy,'no-referrer');
  global.fetch=respond(200,{success:true,results:{duplicate:true,hash:'abc'}});
- assert.deepEqual(await submitOrg('org-key',raw),{done:true,label:'Already reported'});
+ assert.deepEqual(await submitOrg('org-key',raw),{outcome:'submitted',label:'Already reported'});
 });
 
 test('short messages and missing keys never trigger requests',async()=>{
  let calls=0;
  global.fetch=async()=>{calls++;throw Error('unexpected')};
- assert.ok(!(await submitOrg('key','From: a\nDate: b\n\nshort')).done);
- assert.ok(!(await submitOrg('',raw)).done);
+ assert.equal((await submitOrg('key','From: a\nDate: b\n\nshort')).outcome,'rejected');
+ assert.equal((await submitOrg('',raw)).outcome,'paused');
  assert.ok(!(await checkOrg('')).ok);
  assert.equal(calls,0);
 });
@@ -65,9 +65,8 @@ test('unexpected receipts and errors do not mark success or echo server text',as
   ...[400,401,403,413,429,500].map(code=>[code,{success:true,results:receipt}])]){
   global.fetch=respond(status,{...data,message:'private'});
   const r=await submitOrg('demo',raw);
-  assert.ok(!r.done);
   assert.doesNotMatch(r.label,/private/);
-  assert.equal(!!r.stop,![400,413].includes(status));
+  assert.equal(r.outcome,[400,413].includes(status)?'rejected':[401,403,429].includes(status)?'paused':'uncertain');
   if(status===429)assert.equal(r.label,'Spam.org rate limit reached (429). Try again later.');
  }
  global.fetch=async()=>{throw Error('private')};
@@ -97,6 +96,6 @@ test('the queue summary counts paused pending and failed second steps only once'
   {haus:'failed',org:'pending'},{haus:'pending'},
   {haus:'submitted',org:'failed'},{haus:'submitted',org:'pending'}
  ];
- assert.deepEqual(queueSummary(rows,false),{text:'2 submitted · 1 failed · 2 paused · 1 pending',tone:'error'});
- assert.deepEqual(queueSummary(rows,true),{text:'2 submitted · 2 failed · 2 pending',tone:'error'});
+ assert.deepEqual(queueSummary(plan(rows,false)),{text:'2 submitted · 1 failed · 2 paused · 1 pending',tone:'error'});
+ assert.deepEqual(queueSummary(plan(rows,true)),{text:'2 submitted · 2 failed · 2 pending',tone:'error'});
 });

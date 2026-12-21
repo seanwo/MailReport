@@ -90,3 +90,40 @@ test('failed storage moves preserve the original key and remove the attempted co
  assert.deepEqual(state.session,{});
  assert.deepEqual(await readKey(),{apiKey:'old',remember:true});
 });
+
+test('a conflict stays blocked after session expiry and is isolated to the affected service',async()=>{
+ const state=setupStorage();
+ await saveKey('primary',false);
+ await saveKey('secondary',true,'spamorg');
+ state.session.spamorgApiKey='conflicting';
+ await assert.rejects(readKey('spamorg'),{name:'IncompleteKeyMove'});
+ delete state.session.spamorgApiKey;
+ await assert.rejects(readKey('spamorg'),{name:'IncompleteKeyMove'});
+ assert.equal((await readKey()).apiKey,'primary');
+ await forgetKey('spamorg');
+ assert.deepEqual(await readKey('spamorg'),{remember:false});
+});
+
+test('a failed move back to session cannot silently reactivate a remembered key',async()=>{
+ const state=setupStorage();
+ await saveKey('saved',true);
+ state.failDelete=true;
+ chrome.storage.session.remove=async()=>{throw Error('rollback failed')};
+ await assert.rejects(saveKey('saved',false));
+ delete state.session.apiKey;
+ await assert.rejects(readKey(),{name:'IncompleteKeyMove'});
+});
+
+test('failed final device write restores the previous session key',async()=>{
+ const state=setupStorage();
+ await saveKey('previous',false);
+ const session=chrome.storage.session;
+ const remove=session.remove;
+ session.remove=id=>{
+  remove(id);
+  state.failWrite=true;
+ };
+ await assert.rejects(saveKey('replacement',true));
+ assert.equal(state.record,undefined);
+ assert.deepEqual(await readKey(),{apiKey:'previous',remember:false});
+});

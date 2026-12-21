@@ -50,7 +50,7 @@ export function findDuplicate(rows,raw,input){
   for(const row of rows){
     const prior=comparisonSource(row.raw);
     if(prior===source)return row;
-    if(other&&row.input===other&&!alternate&&prior.replaceAll('\u00a0',' ')===clipboard)alternate=row;
+    if(other&&row.inputs.has(other)&&!alternate&&prior.replaceAll('\u00a0',' ')===clipboard)alternate=row;
   }
   return alternate;
 }
@@ -65,14 +65,9 @@ export function status(row){
 
 // A paused second step still has a pending or failed state for retry planning.
 // Count it only once in the result shown after delivery.
-export function queueSummary(rows,orgReady){
-  const counts={submitted:0,failed:0,paused:0,pending:0};
-  for(const row of rows){
-    const paused=!orgReady&&row.haus==='submitted'&&row.org&&row.org!=='submitted';
-    counts[paused?'paused':status(row)]++;
-  }
-  if(counts.submitted===rows.length){
-    return {text:rows.length===1?'✓ Report submitted.':'✓ All '+rows.length+' reports submitted.',tone:'ok'};
+export function queueSummary({summary:counts}){
+  if(!counts.failed&&!counts.pending&&!counts.paused){
+    return {text:counts.submitted===1?'✓ Report submitted.':'✓ All '+counts.submitted+' reports submitted.',tone:'ok'};
   }
   const text=Object.entries(counts).filter(([,n])=>n).map(([label,n])=>n+' '+label).join(' · ');
   return {text,tone:counts.failed?'error':''};
@@ -86,11 +81,14 @@ export function eligible({sendHaus,sendOrg,row},paused){
 export function plan(rows,orgReady){
   const work=[];
   const counts={pending:0,submitted:0,failed:0};
+  const summary={submitted:0,failed:0,paused:0,pending:0};
   const haus={fresh:0,retry:0},org={fresh:0,retry:0};
   let waiting=0,paused=0,retries=0;
   for(const row of rows){
     const state=status(row);
     counts[state]++;
+    const blocked=!orgReady&&row.haus==='submitted'&&state!=='submitted';
+    summary[blocked?'paused':state]++;
     if(state==='submitted')continue;
     const sendHaus=row.haus!=='submitted';
     const wantsOrg=!!row.org && row.org!=='submitted';
@@ -103,7 +101,7 @@ export function plan(rows,orgReady){
     if(state==='failed')retries++;
     work.push({row,sendHaus,sendOrg});
   }
-  return {work,counts,haus,org,waiting,paused,retries};
+  return {work,counts,summary,haus,org,waiting,paused,retries};
 }
 
 export function submitButton(batch,hausReady,sending){

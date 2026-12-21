@@ -91,7 +91,7 @@ export function views($,resetKeys,refresh){
       $('done').focus();
     }else{
       list.scrollTop=scroll;
-      if(returnTo)(returnTo.hidden?$('capture'):returnTo).focus({preventScroll:true});
+      returnTo?.focus({preventScroll:true});
       returnTo=null;
     }
   }
