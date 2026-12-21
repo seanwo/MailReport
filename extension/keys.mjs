@@ -38,18 +38,33 @@ export async function readKey(service='spamhaus'){
  return {apiKey:new TextDecoder().decode(plain),remember:true};
 }
 
+export class IncompleteKeyMove extends Error {}
+
+async function cleanup(remove,rollback){
+ try{await remove()}
+ catch(error){
+  try{await rollback()}
+  catch{throw new IncompleteKeyMove('Could not restore key storage')}
+  throw error;
+ }
+}
+
 export async function saveKey(apiKey,remember,service='spamhaus'){
  const id=sessionId(service);
  if(!apiKey)throw Error('Missing key');
+ const session=chrome.storage.session;
+ const previous=(await session.get(id))[id];
+ // Commit the destination first. If cleanup fails, undo the new copy.
  if(remember){
   const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
   const iv=crypto.getRandomValues(new Uint8Array(12));
   const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(apiKey));
-  await chrome.storage.session.remove(id);
   await record(service,'write',{key,iv,data});
+  if(previous)await cleanup(()=>session.remove(id),()=>record(service,'delete'));
  }else{
-  await record(service,'delete');
-  await chrome.storage.session.set({[id]:apiKey});
+  await session.set({[id]:apiKey});
+  await cleanup(()=>record(service,'delete'),
+   ()=>previous?session.set({[id]:previous}):session.remove(id));
  }
 }
 

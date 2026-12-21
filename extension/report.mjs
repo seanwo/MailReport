@@ -2,7 +2,7 @@ import {spamCopTab} from './spamcop.mjs';
 import {readKey} from './keys.mjs';
 import {inspect,readFile,submit} from './core.mjs';
 import {submitOrg,orgAccess,orgReason} from './spamorg.mjs';
-import {findDuplicate,plan,status as messageStatus,buttonLabel} from './queue.mjs';
+import {findDuplicate,plan,status as messageStatus,submitButton} from './queue.mjs';
 import {keyPanel} from './settings.mjs';
 import {captureControls} from './capture.mjs';
 import {views,symbol} from './views.mjs';
@@ -46,10 +46,11 @@ function refresh(){
   $('clear').disabled=busy||!!imports||!rows.length;
   haus.update(busy);
   org.update(busy);
-  $('reviewTerms').hidden=busy||!$('settings').hidden||(!batch.work.length&&!batch.paused)||(haus.ready()&&!batch.paused);
-  $('reviewTerms').textContent=haus.ready()?'Review Spam.org Settings to resume paused reports':'Review Spamhaus Settings';
-  $('send').textContent=sending?'Submitting reports…':busy?'Working…':buttonLabel(batch);
-  $('send').disabled=busy||!!imports||!batch.work.length||!haus.ready();
+  const button=submitButton(batch,haus.ready(),sending);
+  $('reviewTerms').hidden=busy||!$('settings').hidden||!batch.paused||!!button.settings;
+  $('send').textContent=button.label;
+  $('send').disabled=busy||!!imports||button.disabled;
+  $('send').onclick=button.settings?configure:submitReports;
 }
 
 function panel(button,section,open){
@@ -106,6 +107,8 @@ function add(raw){
   const select=part('input','',choice);
   select.type='checkbox';
   part('span','Also submit to Spam.org',choice);
+  const outcome=part('span','',option);
+  outcome.setAttribute('role','status');
   ui.info(option,'org','Why use Spam.org?');
   const hint=part('span','',line,'orghint');
   const config=part('button','Configure API key',line,'link');
@@ -132,25 +135,26 @@ function add(raw){
     // Clear uncommitted selections on loss of consent or key. Retain the
     // second step for an already accepted message, but pause its delivery.
     if(!enabled&&!locked&&!sending)row.org=null;
+    choice.hidden=locked;
     select.disabled=busy||locked||!enabled;
-    select.checked=!!row.org&&(enabled||row.org==='submitted');
+    select.checked=!!row.org;
+    outcome.hidden=!locked;
+    if(locked){
+      const paused=row.org&&row.org!=='submitted'&&!enabled;
+      const label=!row.org?'Not selected':paused?'Paused':row.orgLabel||'Pending';
+      outcome.className='badge '+(paused||!row.org?'waiting':row.org);
+      outcome.textContent='Spam.org · '+label;
+    }
     config.hidden=locked||tooSmall||enabled;
     config.disabled=busy;
     config.textContent=haus.hasKey()&&org.hasKey()?'Review Settings':'Configure API key';
-    hint.hidden=!config.hidden;
+    hint.hidden=locked||!config.hidden;
     hint.className='orghint';
-    hint.textContent=tooSmall?'Minimum 100 bytes':locked?'Not selected':'Optional';
-    if(row.org){
-      hint.hidden=false;
-      hint.className='badge '+row.org;
-      hint.textContent='Spam.org · '+(row.orgLabel||'Pending');
-      if(!enabled&&row.org!=='submitted'){
-        hint.className='badge waiting';
-        hint.textContent='Spam.org · Paused';
-      }else if(row.haus==='failed'||row.hausLabel==='Sending…'){
-        hint.className='badge waiting';
-        hint.textContent='Waiting for Spamhaus';
-      }
+    hint.textContent=tooSmall?'Minimum 100 bytes':'Optional';
+    if(!locked&&row.org){
+      const waiting=row.haus==='failed'||row.hausLabel==='Sending…';
+      hint.className=waiting?'badge waiting':'badge pending';
+      hint.textContent=waiting?'Waiting for Spamhaus':'Spam.org · Pending';
     }
     orgError.textContent=row.orgError||'';
     orgError.hidden=!row.orgError||!enabled;
@@ -292,7 +296,6 @@ function confirmBatch(batch){
   const dialog=$('confirm');
   const n=batch.work.length;
   const hasOrg=!!total(batch.org);
-  $('confirmTitle').textContent=batch.retries?buttonLabel(batch)+'?':'Submit reports?';
   $('confirmText').textContent=plural(n,'message')+' to process.'+
     (batch.retries?' Includes '+plural(batch.retries,'failed report')+' for retry. If delivery was uncertain, check '+dashboards(batch.haus.retry,batch.org.retry)+' first.':'')+
     (batch.counts.submitted?' Skipping '+plural(batch.counts.submitted,'completed message')+'.':'');
@@ -315,7 +318,6 @@ function confirmBatch(batch){
   if(hasOrg)reasons.push('Spam.org — '+orgReason);
   $('reasons').textContent=reasons.join('\n');
   $('warning').textContent=$('privacy').textContent;
-  $('confirmSend').textContent=batch.retries===n?'Confirm retries':'Confirm submission';
   return new Promise(resolve=>{
     dialog.returnValue='';
     dialog.onclose=()=>resolve(dialog.returnValue==='send');
@@ -399,7 +401,7 @@ async function deliver(batch){
     complete?'ok':issue?'error':'');
 }
 
-$('send').onclick=()=>run(async()=>{
+const submitReports=()=>run(async()=>{
   // Freeze the exact destinations before confirmation. Later additions are
   // visible immediately, but cannot join an already reviewed batch.
   const batch=plan(rows,canUseOrg());

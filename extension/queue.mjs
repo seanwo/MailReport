@@ -47,11 +47,9 @@ export function plan(rows,orgReady){
   return {work,counts,haus,org,waiting,paused,retries};
 }
 
-export function buttonLabel(batch){
-  const n=batch.work.length;
-  if(!n)return batch.paused?'Review Settings to resume':batch.counts.submitted?'All reports submitted':'Send to Spamhaus';
-  if(batch.retries===n)return 'Retry '+n+' failed report'+(n===1?'':'s');
-  if(batch.retries)return 'Send pending and retry failed reports';
-  if(batch.org.fresh)return batch.haus.fresh?'Send to Spamhaus & Spam.org':'Complete Spam.org submissions';
-  return 'Send '+n+' report'+(n===1?'':'s')+' to Spamhaus';
+export function submitButton(batch,hausReady,sending){
+  if(sending)return {label:'Submitting…',disabled:true};
+  if(batch.work.length&&hausReady)return {label:'Submit Reports',disabled:false};
+  if(batch.work.length||batch.paused)return {label:'Review Settings',disabled:false,settings:true};
+  return {label:batch.counts.submitted?'All Reports Submitted':'Submit Reports',disabled:true};
 }

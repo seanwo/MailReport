@@ -43,26 +43,30 @@ Reporting spam contributes to abuse prevention and threat intelligence. It does 
 
 ### Spamhaus
 
-1. In **Settings**, enter your [Spamhaus API key](https://auth.spamhaus.org/account) and click **Use key**. Review and accept the [Spamhaus terms](https://submit.spamhaus.org/terms-conditions/) if you agree.
-2. Click **Send** and review the destinations and reasons before confirming. The fixed Spamhaus reason is “I received this unsolicited email and suspect it is spam.”
+1. In **Settings**, enter your [Spamhaus API key](https://auth.spamhaus.org/account) and click **Save & Check Key**. Review and accept the [Spamhaus terms](https://submit.spamhaus.org/terms-conditions/) if you agree.
+2. Click **Submit Reports** and review the destinations and reasons before clicking **Confirm Submission**. The fixed Spamhaus reason is “I received this unsolicited email and suspect it is spam.”
 3. Check the [Spamhaus Dashboard](https://submit.spamhaus.org/dashboard/) for submission history.
 
-**Use key** applies your API key and storage preference. **Check API** tests a key without saving it. **Done** returns to the review queue and discards unapplied key edits. Terms preferences are saved independently.
+**Save & Check Key** checks a new key before saving it. If the check fails or is inconclusive, your previous key stays in place. Leave the field blank and click **Check API** to recheck the current key. Spamhaus-only reports work without Spam.org.
 
-One button sends new messages and retries failed reports. The confirmation shows new submissions and retries for each service. Messages added during confirmation or sending wait for the next batch. Successful submissions are skipped while their cards remain in the queue. If delivery was uncertain, check **Spamhaus Dashboard** or **Spam.org My Complaints** for the affected service before retrying.
+**Remember on this device** immediately changes where the current key is stored, even if you’ve typed a replacement. This doesn’t run another API check. Terms preferences save independently. **Done** returns to the queue and discards any unsaved key edits.
+
+**Submit Reports** includes new messages and retries failed reports. If settings block the entire batch, click **Review Settings** to see what needs attention. The confirmation shows new submissions and retries for each service. Messages added during confirmation or sending wait for the next batch. Successful submissions are skipped while their cards remain in the queue. If delivery was uncertain, check **Spamhaus Dashboard** or **Spam.org My Complaints** for the affected service before retrying.
 
 **Submitted** counts messages accepted or marked as already reported by all selected API services. A message stays **Pending** or **Failed** until all selected submissions are complete.
 
 ### Spam.org (optional)
 
-1. In **Settings**, enter your [Spam.org API key](https://www.spam.org/api) and click **Use key**. Review the [terms](https://spam.org/tos) and [privacy policy](https://www.spam.org/privacy). Select the acceptance checkbox if you agree.
+1. In **Settings**, enter your [Spam.org API key](https://www.spam.org/api) and click **Save & Check Key**. Review the [terms](https://spam.org/tos) and [privacy policy](https://www.spam.org/privacy). Select the acceptance checkbox if you agree.
 2. Check **Also submit to Spam.org** on each eligible message you want to share. This starts unchecked. Both keys and terms are required. Spam.org requires at least 100 bytes.
 3. Confirm the batch. Spam.org receives each selected original only after Spamhaus accepts it or reports a duplicate. The Spam.org reason is always **Not Subscribed**. Select only messages that fit that reason.
 4. Open **Dashboard → Spam.org My Complaints** to [review your complaints](https://www.spam.org/complaints?f=mine).
 
-A failed Spam.org submission can be retried alongside new messages without resending the original to Spamhaus. Removing the Spam.org key clears unsent selections and pauses outstanding Spam.org retries. Restore access and confirm a new batch to resume them. Closing the review window clears all retries.
+If Spamhaus rejects a message, you can still change your Spam.org choice. Once Spamhaus accepts the message or recognizes a duplicate, the checkbox becomes a status showing the outcome or **Not selected**.
 
-### SpamCop
+Removing the Spam.org key clears uncommitted choices and pauses outstanding Spam.org retries. Restore access in **Settings**, click **Done**, then **Submit Reports** and review the confirmation. You can retry Spam.org alongside new messages. Mail Report skips completed destinations. Closing the review window clears all retries.
+
+### SpamCop (optional)
 
 Click **Prepare SpamCop** on a message. Sign in to SpamCop if needed. Review the prefilled source, click **Process Spam** and check the recipients before sending. You can use SpamCop without a Spamhaus API key.
 
@@ -76,14 +80,14 @@ Mail Report runs locally in your browser. It contains no analytics, advertising 
 
 ### Data storage
 
-- **API keys** — By default, each key stays in memory for the current browser session. **Remember on this device** saves it locally using AES-256-GCM encryption. The encryption key resides in the same browser profile, so use this option only on a trusted computer. **Forget key** removes the key for that service.
+- **API keys** — By default, each key stays in memory for the current browser session. **Remember on this device** saves it locally using AES-256-GCM encryption. The encryption key resides in the same browser profile, so use this option only on a trusted computer. **Forget Key** removes the key for that service.
 - **Preferences** — Mail Report saves each service’s terms acceptance separately in your browser profile.
 - **Messages** — The review queue stays in memory. Closing the Mail Report window clears the queue. A message already copied into a SpamCop tab remains there.
 
 ### Data sharing
 
-- **Spamhaus** — For each message being submitted to Spamhaus, Mail Report sends the complete original email and fixed reporting reason directly to Spamhaus over HTTPS. Previously accepted messages are not resent to Spamhaus when completing Spam.org submissions. It uses your API key for authentication. **Check API** sends no email content.
-- **Spam.org** — Only selected complaints send the full original and fixed reason to Spam.org over HTTPS. Complaint recipients may see the original, potentially including the sender. The subject may become public. **Check API** sends your key with an empty request and no email. It infers likely access from a specific error response. This is an unofficial check and may stop working if the API changes.
+- **Spamhaus** — For each message being submitted to Spamhaus, Mail Report sends the complete original email and fixed reporting reason directly to Spamhaus over HTTPS. Previously accepted messages are not resent to Spamhaus when completing Spam.org submissions. It uses your API key for authentication. Neither key check sends email content.
+- **Spam.org** — Only selected complaints send the full original and fixed reason to Spam.org over HTTPS. Complaint recipients may see the original, potentially including the sender. The subject may become public. Both key checks send your key with an empty request and no email. Mail Report infers likely access from a specific error response. This is an unofficial check and may stop working if the API changes.
 - **SpamCop** — **Prepare SpamCop** places the complete message in SpamCop’s web form. The page can access it as soon as the form is filled. You decide whether to process the message and send reports.
 
 ### Browser permissions

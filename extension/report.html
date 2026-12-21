@@ -34,39 +34,43 @@
   <div class="panel">
     <div class="row space keyLabel">
       <label for="key">Spamhaus API key</label>
-      <span class="keystate" id="keyText">Not configured</span>
+      <span class="keystate" role="status" id="keyText">Not configured</span>
     </div>
     <div class="row keylinks"><a href="https://auth.spamhaus.org/" target="_blank" rel="noopener noreferrer">Create account ↗</a> <a href="https://auth.spamhaus.org/account" target="_blank" rel="noopener noreferrer">Get API key ↗</a></div>
     <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key here">
     <label class="choice"><input type="checkbox" id="remember">Remember on this device</label>
     <div class="pair keyActions">
-      <button class="primary" id="save">Use key</button><button class="danger" id="forget">Forget key</button>
+      <button class="primary" id="save" disabled>Save &amp; Check Key</button>
+      <button class="primary" id="check" hidden>Check API</button>
+      <button class="danger" id="forget" hidden>Forget Key</button>
     </div>
     <small id="keyInfo" role="status"></small>
-    <div class="row checkline"><button id="check">Check API</button><small id="lookup" role="status"></small></div>
+    <small id="lookup" role="status"></small>
     <hr>
     <label class="choice"><input type="checkbox" id="ok" autocomplete="off"><span>I accept the <a href="https://submit.spamhaus.org/terms-conditions/" target="_blank" rel="noopener noreferrer">Spamhaus terms</a></span></label>
     <small id="termsInfo" role="status"></small>
     <hr class="divider">
     <div class="row space keyLabel">
       <label for="orgKey">Spam.org API key <span>· Optional</span></label>
-      <span class="keystate" id="orgKeyText">Not configured</span>
+      <span class="keystate" role="status" id="orgKeyText">Not configured</span>
     </div>
     <div class="row keylinks"><a href="https://spam.org/register" target="_blank" rel="noopener noreferrer">Create account ↗</a> <a href="https://www.spam.org/api" target="_blank" rel="noopener noreferrer">Get API key ↗</a></div>
     <input id="orgKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key here">
     <label class="choice"><input type="checkbox" id="orgRemember">Remember on this device</label>
     <div class="pair keyActions">
-      <button class="primary" id="orgSave">Use key</button><button class="danger" id="orgForget">Forget key</button>
+      <button class="primary" id="orgSave" disabled>Save &amp; Check Key</button>
+      <button class="primary" id="orgCheck" hidden>Check API</button>
+      <button class="danger" id="orgForget" hidden>Forget Key</button>
     </div>
     <small id="orgKeyInfo" role="status"></small>
-    <div class="row checkline"><button id="orgCheck">Check API</button><small id="orgLookup" role="status"></small></div>
+    <small id="orgLookup" role="status"></small>
     <hr>
     <label class="choice"><input type="checkbox" id="orgOk" autocomplete="off"><span>I accept the <a href="https://spam.org/tos" target="_blank" rel="noopener noreferrer">Spam.org terms</a> and acknowledge the <a href="https://www.spam.org/privacy" target="_blank" rel="noopener noreferrer">privacy policy</a></span></label>
     <small id="orgTermsInfo" role="status"></small>
   </div>
   <small class="reminders">
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v3"/></svg>
-    <span>Only remember API keys on a trusted computer.<br>Your terms preferences are saved in this browser profile.</span>
+    <span>Only remember keys on a trusted computer. Storage changes for existing keys and terms preferences take effect immediately.</span>
   </small>
 </section>
 <section id="help" aria-labelledby="helpTitle" hidden>
@@ -143,9 +147,9 @@
     <button id="emptyGuide" class="link">View webmail instructions</button>
   </div>
   <p id="privacy">Each report includes the complete original email. Spam.org may share it with the sender and make the subject public. Skip sensitive mail.</p>
-  <button id="reviewTerms" class="link" hidden>Review terms in Settings</button>
+  <button id="reviewTerms" class="link" hidden>Review Spam.org Settings to resume paused reports</button>
   <progress id="progress" hidden aria-label="Batch progress"></progress>
-  <button id="send" class="primary" disabled>Send to Spamhaus</button>
+  <button id="send" class="primary" disabled>Submit Reports</button>
   <footer>
     <button id="openAbout" class="link" aria-haspopup="dialog" aria-controls="about">About</button>
     · <span id="footerVersion"></span> · Close this window to clear the queue.
@@ -245,7 +249,7 @@
   <p id="reasons"></p>
   <p id="warning"></p>
   <p>By confirming, you agree to the <a href="https://submit.spamhaus.org/terms-conditions/" target="_blank" rel="noopener noreferrer">Spamhaus terms</a><span id="orgConsent" hidden> and <a href="https://spam.org/tos" target="_blank" rel="noopener noreferrer">Spam.org terms</a></span> and confirm you reviewed the messages and have permission to share them.</p>
-  <div class="row"><button id="cancelSend" autofocus>Cancel</button><button class="primary" id="confirmSend">Confirm submission</button></div>
+  <div class="row"><button id="cancelSend" autofocus>Cancel</button><button class="primary" id="confirmSend">Confirm Submission</button></div>
 </dialog>
 <dialog id="clearDialog" aria-labelledby="clearTitle">
   <h2 id="clearTitle">Clear the review queue?</h2>

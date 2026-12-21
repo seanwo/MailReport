@@ -52,8 +52,8 @@ hr{border:0;border-top:1px solid #dee7ea;margin:17px 0}
 .danger{border-color:#dcbaba;color:#a43b3b}
 .danger:hover:enabled{background:#fff3f3;border-color:#c88989}
 #settings small[role=status]:not(:empty){margin-top:5px}
-.checkline button{flex-shrink:0;font-size:12px;padding:7px 12px}
-.checkline .ok{color:#00735f;font-weight:500}
+.keyActions:has(.danger[hidden]){grid-template-columns:1fr}
+#settings .ok{color:#00735f;font-weight:500}
 #settings .error,.errorText{color:#a43b3b}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .symbols{position:absolute;width:0;height:0}
@@ -193,8 +193,6 @@ article .scbutton.open{background:#eaf7f3;border-color:#a1cfc4}
 .keylinks{font-size:12px;margin:6px 0 8px;gap:14px;flex-wrap:wrap}
 .keystate{background:#edf1f3;color:#516b78;border-radius:5px;padding:3px 7px;font-size:11px;font-weight:600}
 .keystate.saved{background:#ddf5eb;color:#006c55}
-.checkline{margin-top:10px}
-#settings .checkline small[role=status]{margin-top:0}
 .orgrow{clear:both;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin-top:8px;min-height:24px}
 .orgrow .choice{margin:0;font-size:12.5px;gap:7px}
 .orgrow input{width:15px;height:15px}

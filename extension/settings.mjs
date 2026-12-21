@@ -1,4 +1,4 @@
-import {readKey,saveKey,forgetKey} from './keys.mjs';
+import {readKey,saveKey,forgetKey,IncompleteKeyMove} from './keys.mjs';
 import {checkApi} from './core.mjs';
 import {checkOrg,orgAccess} from './spamorg.mjs';
 
@@ -8,37 +8,47 @@ export function keyPanel(service,run,refresh){
   const el=name=>document.getElementById(org?'org'+name[0].toUpperCase()+name.slice(1):name);
   const key=el('key'),remember=el('remember'),info=el('keyInfo'),ok=el('ok');
   const termsId=service+'TermsAccepted';
-  const lookup=el('lookup');
+  const lookup=el('lookup'),save=el('save'),recheck=el('check'),forget=el('forget');
   let present=false,persistent=false,storageError=false,allowed=!org;
 
   function resetLookup(){
     lookup.className='';
-    lookup.textContent=org?'Check the key with an empty request. No email is sent.':'Check email categories without sending mail.';
+    lookup.textContent='';
   }
-  function resetInput(){
+  function resetInput(clearFeedback=true){
     key.value='';
     remember.checked=persistent;
-    key.placeholder=present?'Leave blank to keep the current key':'Paste your key here';
+    key.placeholder=present?'Enter a new key to replace the current key':'Paste your key here';
+    if(clearFeedback)resetLookup();
+    if(!storageError&&(allowed||!present))info.textContent='';
   }
   function update(busy){
-    el('keyText').textContent=present?(persistent?'Key saved':'Key in session'):'Not configured';
-    el('keyText').className='keystate'+(present?' saved':'');
-    el('forget').disabled=busy||(!present&&!storageError);
-    el('check').disabled=busy||(!present&&!key.value.trim());
-    for(const item of [key,remember,ok,el('save')])item.disabled=busy;
+    const entered=!!key.value.trim();
+    el('keyText').textContent=storageError?'Storage error':present?(persistent?'Saved on device':'In session'):'Not configured';
+    el('keyText').className='keystate'+(present&&!storageError?' saved':'');
+    forget.hidden=!present&&!storageError;
+    forget.disabled=busy||forget.hidden;
+    recheck.hidden=!present||entered;
+    recheck.disabled=busy||recheck.hidden||storageError;
+    save.hidden=!recheck.hidden;
+    save.disabled=busy||!entered||storageError;
+    remember.disabled=busy||storageError;
+    key.disabled=ok.disabled=busy;
   }
   function ready(){return present&&ok.checked&&allowed&&!storageError}
   function focus(){
-    if(!present)key.focus();
+    if(storageError)forget.focus();
+    else if(!present)key.focus();
     else if(!ok.checked)ok.focus();
-    else el('check').focus();
+    else recheck.focus();
   }
   async function checkAccess(){
     allowed=await chrome.permissions.contains(orgAccess).catch(()=>false);
-    if(!allowed)info.textContent='Allow api.spam.org in your browser’s extension settings, then select Check API.';
+    if(!allowed)info.textContent='Allow api.spam.org in your browser’s extension settings, then try again.';
     return allowed;
   }
   async function load(){
+    info.textContent='';
     try{
       const saved=await readKey(service);
       present=!!saved.apiKey;
@@ -47,11 +57,10 @@ export function keyPanel(service,run,refresh){
     }catch{
       present=persistent=false;
       storageError=true;
-      info.textContent='Could not read the stored key. Try Forget key and enter it again.';
+      info.textContent='Could not read the stored key. Try Forget Key and enter it again.';
     }
     if(org&&present)await checkAccess();
     resetInput();
-    resetLookup();
   }
   async function init(){
     await load();
@@ -74,45 +83,67 @@ export function keyPanel(service,run,refresh){
       note.textContent='Could not save this change. Your choice only applies to this window.';
     }
   });
-  key.oninput=()=>{resetLookup();refresh()};
-  async function getInput(){
-    const input=key.value.trim();
-    if((!input&&!present)||(input&&!/^[!-~]+$/.test(input))){
+  key.oninput=()=>{
+    if(!storageError)info.textContent='';
+    resetLookup();
+    refresh();
+  };
+  function storageFailure(error,message){
+    if(error instanceof IncompleteKeyMove){
+      storageError=true;
+      resetInput();
+      info.textContent='Key storage may contain two copies. Select Forget Key and enter your key again.';
+    }else if(!storageError)info.textContent=message;
+  }
+  remember.onchange=()=>run(async()=>{
+    if(!present||remember.checked===persistent)return;
+    // A replacement in the input has not been checked yet.
+    try{
+      const current=await readKey(service);
+      if(!current.apiKey){await load();return}
+      await saveKey(current.apiKey,remember.checked,service);
+      persistent=remember.checked;
+      info.textContent='';
+    }catch(error){
+      remember.checked=persistent;
+      storageFailure(error,'Could not change key storage. Check the key status and try again.');
+    }
+  });
+  save.onclick=()=>run(async()=>{
+    const token=key.value.trim();
+    if(!token||storageError)return;
+    resetLookup();
+    if(!/^[!-~]+$/.test(token)){
       info.textContent='Paste only the token, without spaces or Bearer.';
       return;
     }
     if(org&&!await checkAccess())return;
     info.textContent='';
-    return input||(await readKey(service)).apiKey;
-  }
-  el('save').onclick=()=>run(async()=>{
+    const result=await check(token);
+    if(!result.category&&!result.ok){
+      info.textContent=present?'Your previous key is unchanged.':'No key saved.';
+      return;
+    }
     try{
-      const token=await getInput();
-      if(!token)return;
-      const saveLocally=remember.checked;
-      await saveKey(token,saveLocally,service);
+      await saveKey(token,remember.checked,service);
       present=true;
-      storageError=false;
-      persistent=saveLocally;
-      resetInput();
-      resetLookup();
-      info.textContent=persistent?'Key saved in this browser profile.':'Key available for this session only.';
-    }catch{
+      persistent=remember.checked;
+      resetInput(false);
+    }catch(error){
       await load();
-      info.textContent='Could not save this change. Check the key status and try again.';
+      storageFailure(error,'Could not save this key. Check the key status and try again.');
     }
   });
-  el('forget').onclick=()=>run(async()=>{
+  forget.onclick=()=>run(async()=>{
     try{
       await forgetKey(service);
       present=persistent=storageError=false;
       resetInput();
-      resetLookup();
       info.textContent='Key removed from this profile.';
     }catch{
       await load();
       storageError=true;
-      info.textContent='Removal incomplete. Try Forget key again.';
+      info.textContent='Removal incomplete. Try Forget Key again.';
     }
   });
   async function check(token){
@@ -123,13 +154,15 @@ export function keyPanel(service,run,refresh){
     lookup.textContent=result.category?'✓ Connected · Category: '+result.category:result.label;
     return result;
   }
-  el('check').onclick=()=>run(async()=>{
+  recheck.onclick=()=>run(async()=>{
+    if(!present||storageError||key.value.trim())return;
     resetLookup();
+    if(org&&!await checkAccess())return;
+    info.textContent='';
     try{
-      const token=await getInput();
-      if(!token)return;
-      await check(token);
-      if(key.value.trim())info.textContent='Checked the entered key. Select Use key to apply it.';
+      const {apiKey}=await readKey(service);
+      if(!apiKey){await load();return}
+      await check(apiKey);
     }catch{
       lookup.className='error';
       lookup.textContent='Could not check the key. No email sent.';

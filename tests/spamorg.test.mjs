@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {checkOrg,submitOrg} from '../extension/spamorg.mjs';
-import {plan,buttonLabel} from '../extension/queue.mjs';
+import {plan,submitButton} from '../extension/queue.mjs';
 
 const raw='From: Example <sender@example.invalid>\r\nDate: 1 Jan 2025\r\nSubject: =?UTF-8?B?SGVsbG8=?=\r\n\r\nMessage body ✓\r\n';
 const empty='Empty request body. Post the raw message with Content-Type: message/rfc822.';
@@ -85,7 +85,7 @@ test('eight messages count once each and only outstanding destinations enter the
  assert.deepEqual(batch.haus,{fresh:3,retry:0});
  assert.deepEqual(batch.org,{fresh:1,retry:2});
  assert.equal(batch.waiting,1);
- assert.equal(buttonLabel(batch),'Send pending and retry failed reports');
+ assert.equal(submitButton(batch,true,false).label,'Submit Reports');
  rows.push({haus:'pending'});
  assert.equal(batch.work.length,5);
  assert.equal(plan(rows,true).work.length,6);

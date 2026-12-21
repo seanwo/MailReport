@@ -66,3 +66,27 @@ test('the two services retain separate session and encrypted keys across upgrade
  assert.equal((await readKey('spamorg')).apiKey,undefined);
  await assert.rejects(readKey('unknown'));
 });
+
+test('failed storage moves preserve the original key and remove the attempted copy',async()=>{
+ const state=setupStorage();
+ await saveKey('old',false);
+ state.failWrite=true;
+ await assert.rejects(saveKey('new',true));
+ assert.deepEqual(await readKey(),{apiKey:'old',remember:false});
+ state.failWrite=false;
+ const session=chrome.storage.session,remove=session.remove,set=session.set;
+ session.remove=async()=>{throw Error('session cleanup failed')};
+ await assert.rejects(saveKey('new',true));
+ assert.equal(state.record,undefined);
+ assert.equal(state.session.apiKey,'old');
+ session.remove=remove;
+ await saveKey('old',true);
+ session.set=async()=>{throw Error('session write failed')};
+ await assert.rejects(saveKey('new',false));
+ assert.deepEqual(await readKey(),{apiKey:'old',remember:true});
+ session.set=set;
+ state.failDelete=true;
+ await assert.rejects(saveKey('new',false));
+ assert.deepEqual(state.session,{});
+ assert.deepEqual(await readKey(),{apiKey:'old',remember:true});
+});
