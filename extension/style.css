@@ -81,14 +81,10 @@ a{color:#00695c}
 .info:hover:enabled,.info[aria-expanded=true]{background:#ccebe3;color:#00695c}
 #captureGroup{background:#e6f5ef;color:#00695c;border-color:#8bbeb3}
 #capture{color:inherit}
-#captureGroup[class="tool"]:has(>#capture:hover:enabled){background:#dcefe8}
-#captureGroup.added{background:#dcf5e8;border-color:#76c4a3;color:#086b4a}
-#captureGroup.duplicate{background:#e5f0ff;border-color:#99bce5;color:#25639b}
+#captureGroup:has(>#capture:hover:enabled){background:#dcefe8}
 #captureGroup.detecting{background:#e9eff2;color:#526874;border-color:#b9ccd2}
-#captureGroup.missing{background:#fff2d8;color:#895707;border-color:#e8cb94}
-#captureGroup.error{background:#ffeded;color:#ac3434;border-color:#e9bbbb}
-#captureGroup:not([class="tool"]) #capture svg{display:none}
-#captureGroup:not([class="tool"]) #capture{white-space:normal;font-size:12px;line-height:1.2}
+#captureGroup.detecting #capture svg{display:none}
+#captureGroup.detecting #capture{white-space:normal;font-size:12px;line-height:1.2}
 #infoPanel{position:fixed;z-index:4;width:min(316px,100vw - 16px);max-height:calc(100dvh - 16px);overflow:auto;padding:16px;background:white;border:1px solid #c8dbda;border-radius:12px;box-shadow:0 8px 28px #0e35452d;font-size:13px;line-height:1.55}
 #infoPanel h3{font-size:15px;line-height:1.4;padding-right:20px}
 #infoPanel p{margin-top:9px;color:#405e67}
@@ -132,8 +128,10 @@ pre{font:11px/1.6 monospace;white-space:pre-wrap;overflow-wrap:anywhere;backgrou
 #empty p{max-width:350px;margin:8px auto}
 #empty .link{text-decoration:underline}
 #empty{align-content:center;padding:14px 12px;text-align:center;color:#526c76;background:#e9eff1;border-radius:10px;font-size:13px}
+#deliveryWarning:not(:empty){color:#923333;margin-top:6px}
 #notice:not(:empty){white-space:pre-wrap;overflow-wrap:anywhere;padding:10px 13px;border-radius:8px;background:#fff1d7;color:#69470e;font-size:13px;margin-top:10px;max-height:15vh;overflow:auto}
 #notice.ok:not(:empty){background:#dff4ec;color:#00634e}
+#notice.duplicate:not(:empty){background:#e5f0ff;color:#225888}
 #notice.error:not(:empty){background:#ffeded;color:#923333}
 #privacy{font-size:12px;line-height:1.5;color:#536b76;border-top:1px solid #d4dfe2;padding-top:11px;margin:12px 0}
 #reviewTerms{margin-bottom:10px}
@@ -200,6 +198,7 @@ article .scbutton.open{background:#eaf7f3;border-color:#a1cfc4}
 .orgrow .link{color:#00695c;text-decoration:underline;padding:0}
 .orghint{font-size:11.5px;color:#607782}
 .waiting{--ink:#526874;--tint:#eaf0f3}
+#progressText:not(:empty){margin-bottom:5px;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
 #progress{width:100%;height:6px;accent-color:#00695c;margin-bottom:8px}
 dialog table{width:100%;border-collapse:collapse;font-size:13px}
 dialog th,dialog td{padding:8px 6px;text-align:right;border-bottom:1px solid #dee7ea}

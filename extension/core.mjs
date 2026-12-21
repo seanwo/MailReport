@@ -55,7 +55,7 @@ export function inspect(raw){
   if(!body.join('').trim() || !/^from:[ \t]*\S/im.test(head) ||
      !/^(received|date|message-id|return-path):/im.test(head) ||
      !/^[\w-]+:/.test(head) || raw.includes('\0'))
-    throw Error('Need the full source, including From, routing or date headers, a blank line and body. Try a downloaded .eml file.');
+    throw Error('Full email source required.');
   const unfolded=head.replace(/\r?\n[ \t]+/g,' ');
   const from=displayHeader(unfolded.match(/^from:(.*)$/im)?.[1]||'',true);
   const subject=displayHeader(unfolded.match(/^subject:(.*)$/im)?.[1]||'')||'(No subject)';
@@ -64,7 +64,9 @@ export function inspect(raw){
 export async function readFile(f){
   if(!/\.eml$/i.test(f.name)) throw Error('Choose a .eml message, not .msg or other files.');
   if(f.size>MAX)throw Error('Larger than 150 KB. Skipped without truncating.');
-  const bytes=await f.arrayBuffer();
+  let bytes;
+  try{bytes=await f.arrayBuffer()}
+  catch{throw Error('Could not read this file.')}
   try{return new TextDecoder('utf-8',{fatal:true}).decode(bytes)}
   catch{throw Error('Unsupported text encoding. Try the original source view.')}
 }

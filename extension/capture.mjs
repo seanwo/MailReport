@@ -14,61 +14,39 @@ async function activeSource(){
     webmail.includes(new URL(tab.url).origin))return tab.id;
 }
 
-export function captureControls($,queueSource,notice){
+export function captureControls($,acquire,showError){
   const button=$('capture'),label=$('captureLabel'),group=$('captureGroup');
-  let timer,highlight,active=0;
-  function reset(){
-    clearTimeout(timer);
-    highlight?.removeAttribute('data-capture');
-    highlight=null;
-    group.className='tool';
-    label.textContent='Capture';
-  }
-  function feedback(text,tone,card){
-    reset();
-    label.textContent=text;
-    group.className='tool '+tone;
-    if(card){
-      highlight=card;
-      card.setAttribute('data-capture',tone);
-    }
-    if(tone!=='detecting')timer=setTimeout(reset,3000);
+  let active=0;
+  function detecting(){
+    button.disabled=active>0;
+    group.className=active?'tool detecting':'tool';
+    label.textContent=active?'Detecting…':'Capture';
   }
   async function capture(tabId){
     active++;
-    button.disabled=true;
-    feedback('Detecting…','detecting');
+    detecting();
     try{
       // Toolbar gestures already grant activeTab for this particular tab.
       const id=tabId??await activeSource();
       if(!Number.isInteger(id)){
-        feedback('No source found','missing');
+        showError('No source found. Open the original in webmail and click the Mail Report toolbar icon.');
         return;
       }
       const result=(await chrome.scripting.executeScript({target:{tabId:id},func:visibleSource}))[0]?.result;
-      if(result?.large){
-        feedback('Too large','error');
-        notice('This message exceeds 150 KB.','error');
-        return;
-      }
-      if(!result?.raw){
-        feedback('No source found','missing');
-        notice(result?.headersOnly?'Only headers detected. Import the original .eml file to include the body.':
-          'Open the full source in the active webmail tab, then try Capture or the toolbar icon again.');
-        return;
-      }
-      const {card,duplicate}=queueSource(result.raw);
-      feedback(duplicate?'✓ Already added':'✓ Added',duplicate?'duplicate':'added',card);
+      if(result?.large)showError('This message exceeds the 150 KB limit.');
+      else if(result?.headersOnly)showError('Only headers detected. Import the original .eml file to include the body.');
+      else if(!result?.raw)showError('No source found. Open the full source in the active webmail tab and try again.');
+      else acquire(result.raw);
     }catch{
-      feedback('Capture failed','error');
-      notice('Capture failed. Reopen the message source and try the toolbar icon or Paste source.','error');
+      showError('Capture failed. Reopen the message source and try the toolbar icon or Paste source.');
     }finally{
-      button.disabled=--active>0;
+      active--;
+      detecting();
     }
   }
   button.onclick=()=>{if(!active)return capture()};
   chrome.runtime.onMessage.addListener((msg,sender)=>{
     if(sender.id===chrome.runtime.id&&Number.isInteger(msg?.capture)&&msg.capture>0)void capture(msg.capture);
   });
-  return {capture,reset};
+  return {capture};
 }

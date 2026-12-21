@@ -33,7 +33,9 @@ Open an email and leave the original source visible.
 
 Click the **Mail Report toolbar icon** for each original. This grants temporary access to the tab. If Mail Report already has access, you can also click **Capture** in the review window. It checks the active tab of the last normal browser window you used.
 
-Keep the window open to build a queue. Mail Report recognizes duplicates even when line endings or header spacing differ. **Already added** highlights the existing message without changing its status. You can also **Paste source** or **Import .eml** files. The limit is 150 KB per message. Click an information icon beside these controls and choose **View webmail instructions** for provider-specific steps.
+Keep the window open to build a queue. You can also use **Paste source**, paste directly with ⌘V or Ctrl+V, or **Import .eml** files by choosing or dropping them. The limit is 150 KB per message. Click an information icon beside these controls and choose **View webmail instructions** for provider-specific steps.
+
+**Message added** highlights a new card in green. **Already added** scrolls to the existing card and highlights it in blue. Both banners and highlights disappear after three seconds. Mail Report recognizes duplicates across different line endings and folded header indentation. When comparing Capture with Paste, it also treats a nonbreaking space as a regular space. The first original and its status stay unchanged. When you import several files, the banner summarizes additions, skipped duplicates and invalid files.
 
 ## Report spam
 
@@ -53,7 +55,9 @@ Reporting spam contributes to abuse prevention and threat intelligence. It does 
 
 **Submit Reports** includes new messages and retries failed reports. If settings block the entire batch, click **Review Settings** to see what needs attention. The confirmation shows new submissions and retries for each service. Messages added during confirmation or sending wait for the next batch. Successful submissions are skipped while their cards remain in the queue. If delivery was uncertain, check **Spamhaus Dashboard** or **Spam.org My Complaints** for the affected service before retrying.
 
-**Submitted** counts messages accepted or marked as already reported by all selected API services. A message stays **Pending** or **Failed** until all selected submissions are complete.
+Progress shows the current message’s position in the eligible batch. For example, 3 of 5 shows 60%. Keep the window open until the results appear. If a service becomes unavailable, Mail Report skips blocked messages without waiting and continues any work that can still proceed.
+
+The final summary covers the entire queue, including earlier submissions and new arrivals. **Submitted** means all selected API services accepted the message or marked it as already reported. The summary counts Spam.org reports waiting for settings as **paused**. The queue counters keep those messages under **Pending** or **Failed** so you can find them.
 
 ### Spam.org (optional)
 

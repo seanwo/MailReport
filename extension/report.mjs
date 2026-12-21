@@ -2,7 +2,7 @@ import {spamCopTab} from './spamcop.mjs';
 import {readKey} from './keys.mjs';
 import {inspect,readFile,submit} from './core.mjs';
 import {submitOrg,orgAccess,orgReason} from './spamorg.mjs';
-import {findDuplicate,plan,status as messageStatus,submitButton} from './queue.mjs';
+import {findDuplicate,plan,status as messageStatus,submitButton,queueSummary,eligible} from './queue.mjs';
 import {keyPanel} from './settings.mjs';
 import {captureControls} from './capture.mjs';
 import {views,symbol} from './views.mjs';
@@ -25,7 +25,15 @@ const canUseOrg=()=>haus.ready()&&org.ready();
 const total=counts=>counts.fresh+counts.retry;
 const plural=(n,word)=>n+' '+word+(n===1?'':'s');
 
+const feedbackDuration=3000;
+let deliveryDetails=null,noticeTimer;
 function notice(message, tone=''){
+  $('deliveryWarning').textContent='';
+  deliveryDetails=null;
+  displayNotice(message,tone);
+}
+function displayNotice(message,tone){
+  clearTimeout(noticeTimer);
   $('notice').className = tone;
   $('notice').textContent = message;
 }
@@ -38,6 +46,10 @@ async function run(task){
 function refresh(){
   for(const row of rows)row.draw();
   const batch=plan(rows,canUseOrg());
+  if(deliveryDetails!==null&&rows.length){
+    const summary=queueSummary(rows,canUseOrg());
+    displayNotice(summary.text+deliveryDetails,deliveryDetails?'error':summary.tone);
+  }
   $('count').textContent=String(rows.length);
   for(const [name,n] of Object.entries(batch.counts))$(name).textContent=String(n);
   $('empty').hidden=!!rows.length;
@@ -64,12 +76,23 @@ function configure(){
 }
 $('reviewTerms').onclick=configure;
 
-function add(raw){
+function highlight(row,tone){
+  clearTimeout(row.highlightTimer);
+  row.card.setAttribute('data-capture',tone);
+  row.highlightTimer=setTimeout(()=>row.card.removeAttribute('data-capture'),feedbackDuration);
+}
+function dispose(row){
+  clearTimeout(row.highlightTimer);
+  row.spamCop.dispose();
+}
+
+function add(raw,input){
   const row = inspect(raw);
-  const prior=findDuplicate(rows,raw);
+  const prior=findDuplicate(rows,raw,input);
   if(prior){
     if(!$('review').hidden)$('list').scrollTop=prior.card.offsetTop;
-    return {card:prior.card,duplicate:true};
+    highlight(prior,'duplicate');
+    return 'duplicate';
   }
   const card = document.createElement('article');
   function part(tag,text,parent=card,style=''){
@@ -84,7 +107,7 @@ function add(raw){
   const remove = part('button','Remove',top);
   remove.onclick = () => {
     if(busy || !rows.includes(row)) return;
-    row.spamCop.dispose();
+    dispose(row);
     rows.splice(rows.indexOf(row),1);
     card.remove();
     notice('');
@@ -182,19 +205,52 @@ function add(raw){
     status.textContent = state.message;
   });
   prepare.onclick = row.spamCop.open;
+  row.input=input;
   row.card=card;
   rows.unshift(row);
   $('list').prepend(card);
   if(!$('review').hidden)$('list').scrollTop=0;
   refresh();
-  return {card,duplicate:false};
+  highlight(row,'added');
+  return 'added';
 }
 
-const captures=captureControls($,raw=>{
-  const result=add(raw);
-  if(!busy)notice('');
-  return result;
-},(text,tone)=>{if(!busy)notice(text,tone)});
+function acquisitionNotice(message,tone){
+  // A new input can arrive just as a batch finishes. Keep service warnings visible.
+  if(deliveryDetails)$('deliveryWarning').textContent=deliveryDetails.trim();
+  deliveryDetails=null;
+  displayNotice(message,tone);
+  if(tone!=='error')noticeTimer=setTimeout(()=>displayNotice('',''),feedbackDuration);
+}
+function acquisitionError(message){
+  acquisitionNotice('✗ '+message,'error');
+}
+function acquisitionResult({added=0,duplicate=0},errors=[]){
+  if(added+duplicate+errors.length===1){
+    if(errors.length)acquisitionError('Unable to add message. '+errors[0]);
+    else if(duplicate)acquisitionNotice('✓ Already added.','duplicate');
+    else acquisitionNotice('✓ Message added.','ok');
+    return;
+  }
+  const counts=[];
+  if(added)counts.push(added+' added');
+  if(duplicate)counts.push(plural(duplicate,'duplicate')+' skipped');
+  if(errors.length)counts.push(errors.length+' invalid');
+  const summary=counts.join(' · ')+'.';
+  if(errors.length)acquisitionError([summary,...new Set(errors)].join('\n'));
+  else acquisitionNotice('✓ '+summary,added?'ok':'duplicate');
+}
+function acquire(raw,input='paste'){
+  try{
+    const result=add(raw,input);
+    acquisitionResult({[result]:1});
+    return true;
+  }catch(e){
+    acquisitionError('Unable to add message. '+e.message);
+    return false;
+  }
+}
+const captures=captureControls($,raw=>acquire(raw,'capture'),acquisitionError);
 
 function pastePanel(open){
   panel('pasteToggle','pastePanel',open);
@@ -213,23 +269,17 @@ $('cancelPaste').onclick = () => {
   pastePanel(false);
 };
 $('add').onclick = () => {
-  try{
-    const {duplicate}=add($('paste').value);
+  if(acquire($('paste').value)){
     $('paste').value='';
     pastePanel(false);
-    notice(duplicate?'Already added.':'','ok');
-  }catch(e){notice(e.message,'error')}
+  }
 };
 document.onpaste = e => {
   if($('review').hidden||e.target?.closest?.('input,textarea,[contenteditable],dialog'))return;
   const text=e.clipboardData?.getData('text/plain');
   if(!text)return;
   e.preventDefault();
-  try{
-    const {duplicate}=add(text);
-    notice(duplicate?'Already added.':'Added to review for the next submission.','ok');
-  }
-  catch(e){notice(e.message,'error')}
+  acquire(text);
 };
 for(const state of ['pending','submitted','failed']){
   $('jump'+state).onclick=()=>{
@@ -249,8 +299,7 @@ $('clearConfirm').onclick=()=>{
   $('clearDialog').close();
   if(busy||imports)return;
   if(clearCount!==rows.length){notice('Queue changed. Review the new messages before clearing.');return}
-  for(const row of rows)row.spamCop.dispose();
-  captures.reset();
+  for(const row of rows)dispose(row);
   rows.length=0;
   $('list').replaceChildren();
   $('paste').value='';
@@ -262,17 +311,14 @@ async function load(files){
   if(!files.length)return;
   imports++;
   refresh();
-  const errors=[];
-  let skipped=0;
+  const counts={added:0,duplicate:0},errors=[];
   try{
     for(const f of files){
-      try{
-        if(add(await readFile(f)).duplicate)skipped++;
-      }catch(e){errors.push(f.name+' — '+e.message)}
+      try{counts[add(await readFile(f),'file')]++}
+      catch(e){errors.push(e.message)}
     }
     if(!errors.length)panel('fileToggle','filePanel',false);
-    const summary=skipped?'Skipped '+plural(skipped,'duplicate')+'.':'';
-    notice([summary,...errors].filter(Boolean).join('\n'),errors.length?'error':'ok');
+    acquisitionResult(counts,errors);
   }finally{imports--;refresh()}
 }
 $('files').onchange = () => {
@@ -358,54 +404,51 @@ async function deliver(batch){
     }
   }
   sending=true;
-  $('progress').max=batch.work.length;
-  $('progress').value=0;
-  $('progress').hidden=false;
+  notice('');
   refresh();
 
-  // A service-wide failure pauses only that service for this batch. In
-  // particular, existing Spam.org retries do not depend on a new lookup.
-  let category,pausedHaus=false,pausedOrg=false,issue='';
+  // Keep independently eligible retries even if a service stops mid-batch.
+  let category,work=batch.work,processed=0;
+  const paused={};
+  function pause(service,reason){
+    paused[service]=reason;
+    work=work.filter((item,index)=>index<processed||eligible(item,paused));
+  }
   if(total(batch.haus)){
-    notice('Checking Spamhaus categories before sending…');
+    $('progressText').textContent='Checking Spamhaus categories…';
     const lookup=await haus.check(hausKey);
     category=lookup.category;
-    if(!category){pausedHaus=true;issue=lookup.label}
+    if(!category)pause('haus',lookup.label);
   }
-  let attempted=0,completed=0;
-  for(const {row,sendHaus,sendOrg} of batch.work){
-    const progress='Keep this window open. Message '+(completed+1)+' of '+batch.work.length;
-    if(sendHaus&&!pausedHaus){
-      notice(progress+' · Spamhaus');
-      attempted++;
+  while(processed<work.length){
+    if(processed)await new Promise(resolve=>setTimeout(resolve,1000));
+    const {row,sendHaus,sendOrg}=work[processed++];
+    const percent=Math.round(100*processed/work.length);
+    $('progressText').textContent='Submitting '+processed+' of '+plural(work.length,'message')+'… '+percent+'% · Keep this window open.';
+    $('progress').max=work.length;
+    $('progress').value=processed;
+    $('progress').hidden=false;
+
+    if(sendHaus&&!paused.haus){
       const result=await attempt(row,'haus',()=>submit(hausKey,row.raw,hausReason,category));
-      if(result.stop&&!result.messageOnly){pausedHaus=true;issue=result.label}
+      if(result.stop&&!result.messageOnly)pause('haus',result.label);
     }
-    if(sendOrg&&!pausedOrg&&row.haus==='submitted'){
-      notice(progress+' · Spam.org');
-      attempted++;
+    if(sendOrg&&!paused.org&&row.haus==='submitted'){
       const result=await attempt(row,'org',()=>submitOrg(orgKey,row.raw));
-      if(result.stop){pausedOrg=true;issue=result.label}
-    }
-    $('progress').value=++completed;
-    if(completed<batch.work.length){
-      if(pausedHaus&&(!orgKey||pausedOrg))break;
-      await new Promise(resolve=>setTimeout(resolve,1000));
+      if(result.stop)pause('org',result.label);
     }
   }
-  const done=batch.work.filter(item=>messageStatus(item.row)==='submitted').length;
-  const complete=done===batch.work.length&&!batch.paused;
-  const summary=done+' of '+batch.work.length+' complete.';
-  notice(summary+(issue?' '+issue:'')+(!attempted?' No email sent.':'')+
-    (complete?'':' Check remaining messages.')+(rows.length>batch.size?' New messages are queued for next time.':''),
-    complete?'ok':issue?'error':'');
+  const issues=[];
+  if(paused.haus)issues.push('Spamhaus · '+paused.haus);
+  if(paused.org)issues.push('Spam.org · '+paused.org);
+  if(!processed)issues.push('No email sent.');
+  deliveryDetails=issues.length?'\n'+issues.join(' '):'';
 }
 
 const submitReports=()=>run(async()=>{
   // Freeze the exact destinations before confirmation. Later additions are
   // visible immediately, but cannot join an already reviewed batch.
   const batch=plan(rows,canUseOrg());
-  batch.size=rows.length;
   if(imports||!haus.ready()||!batch.work.length)return;
   try{
     if(!await confirmBatch(batch))return;
@@ -415,6 +458,7 @@ const submitReports=()=>run(async()=>{
   }finally{
     sending=false;
     $('progress').hidden=true;
+    $('progressText').textContent='';
   }
 });
 refresh();

@@ -132,6 +132,7 @@
     <small>Maximum 150 KB per message.</small>
   </section>
   <div id="notice" role="status"></div>
+  <small id="deliveryWarning"></small>
   <div class="row space heading">
     <h2>Review queue <span id="count">0</span></h2><button id="clear">Clear all</button>
   </div>
@@ -148,7 +149,8 @@
   </div>
   <p id="privacy">Each report includes the complete original email. Spam.org may share it with the sender and make the subject public. Skip sensitive mail.</p>
   <button id="reviewTerms" class="link" hidden>Review Spam.org Settings to resume paused reports</button>
-  <progress id="progress" hidden aria-label="Batch progress"></progress>
+  <div id="progressText" role="status"></div>
+  <progress id="progress" hidden aria-label="Message position in batch"></progress>
   <button id="send" class="primary" disabled>Submit Reports</button>
   <footer>
     <button id="openAbout" class="link" aria-haspopup="dialog" aria-controls="about">About</button>
