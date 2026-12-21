@@ -7,7 +7,7 @@ Capture and review spam from Gmail or Outlook.com (Hotmail), then report it to S
   <img src="docs/images/settings.screenshot.webp" width="48%" alt="Mail Report settings with separate API key controls, checks and terms for Spamhaus and Spam.org">
 </p>
 
-> These instructions describe the current source. The [v1.2.2 release](https://github.com/seanwo/MailReport/releases/tag/v1.2.2) and screenshots show earlier controls, including **Use key** and **Send to Spamhaus**.
+> These screenshots and instructions show v1.2.3. The [v1.2.2 release](https://github.com/seanwo/MailReport/releases/tag/v1.2.2) uses earlier controls, including **Use key** and **Send to Spamhaus**.
 
 ## Install
 
