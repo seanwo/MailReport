@@ -3,6 +3,11 @@ import assert from 'node:assert/strict';
 import {readKey,saveKey,forgetKey} from '../extension/keys.mjs';
 import {setupStorage} from './helpers/storage-mock.mjs';
 
+test('remembered keys use the SpamBeacon settings database',async()=>{
+ const state=setupStorage();
+ await saveKey('saved-for-tests',true);
+ assert.equal(state.databaseName,'spambeacon-settings');
+});
 test('session default leaves no persistent credential',async()=>{
  const state=setupStorage();
  await saveKey('session-only',false);

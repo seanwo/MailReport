@@ -6,7 +6,8 @@ export function setupStorage(){
   set:k=>Object.assign(session,k),get:()=>({...session}),remove:k=>delete session[k]
  }}};
  let created=false;
- global.indexedDB={open(){
+ global.indexedDB={open(name){
+  state.databaseName=name;
   const db={
    close(){},
    createObjectStore(){created=true},

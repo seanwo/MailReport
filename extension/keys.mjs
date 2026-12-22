@@ -2,7 +2,7 @@
 // Both parts live in this extension's profile. This is not an OS keychain.
 function record(service, action, value){
  return new Promise((resolve,reject)=>{
-  const request=indexedDB.open('mail-report-settings',1);
+  const request=indexedDB.open('spambeacon-settings',1);
   request.onupgradeneeded=()=>request.result.createObjectStore('credentials');
   request.onerror=()=>reject(request.error);
   request.onblocked=()=>reject(Error('Database unavailable'));
