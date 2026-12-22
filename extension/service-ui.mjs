@@ -1,0 +1,99 @@
+import {apiServices,services,primary,dashboardLabel} from './services.mjs';
+import {symbol} from './views.mjs';
+
+function add(parent,tag,text='',className='',id=''){
+  const el=document.createElement(tag);
+  if(id)el.id=id;
+  if(className)el.className=className;
+  if(text)el.textContent=text;
+  parent.append(el);
+  return el;
+}
+function link(parent,url,text){
+  const anchor=add(parent,'a',text);
+  anchor.href=url;
+  anchor.target='_blank';
+  anchor.rel='noopener noreferrer';
+  return anchor;
+}
+
+function settingsFields(parent,service){
+  const {name,slot,account,keyUrl,terms,privacy}=service;
+  const fields={};
+  function field(container,tag,key,text='',style=''){
+    const id=service===primary?key:slot+key[0].toUpperCase()+key.slice(1);
+    return fields[key]=add(container,tag,text,style,id);
+  }
+  const header=add(parent,'div','','row space keyLabel');
+  const label=add(header,'label',name+' API key');
+  if(service!==primary)add(label,'span',' · Optional');
+  field(header,'span','keyText','Not configured','keystate').setAttribute('role','status');
+  const links=add(parent,'div','','row keylinks');
+  link(links,account,'Create account ↗');
+  link(links,keyUrl,'Get API key ↗');
+  const key=field(parent,'input','key');
+  Object.assign(key,{type:'password',autocomplete:'off',spellcheck:false,placeholder:'Paste your API key'});
+  label.htmlFor=key.id;
+  const remember=add(parent,'label','','choice');
+  field(remember,'input','remember').type='checkbox';
+  remember.append('Remember on this device');
+  const actions=add(parent,'div','','pair keyActions');
+  field(actions,'button','save','Save & Check Key','primary').disabled=true;
+  field(actions,'button','check','Check API','primary').hidden=true;
+  field(actions,'button','forget','Forget Key','danger').hidden=true;
+  const feedback=add(parent,'div','','keyFeedback');
+  const messages=add(feedback,'div');
+  for(const key of ['keyInfo','lookup'])field(messages,'small',key).setAttribute('role','status');
+  const dismiss=field(feedback,'button','dismissKey','','dismiss');
+  dismiss.hidden=true;
+  dismiss.setAttribute('aria-label','Dismiss '+name+' confirmation');
+  dismiss.append(symbol('statusClose'));
+  add(parent,'hr');
+  const choice=add(parent,'label','','choice');
+  Object.assign(field(choice,'input','ok'),{type:'checkbox',autocomplete:'off'});
+  const consent=add(choice,'span','I accept the ');
+  link(consent,terms,name+' terms');
+  if(privacy){
+    consent.append(' and acknowledge the ');
+    link(consent,privacy,'privacy policy');
+  }
+  field(parent,'small','termsInfo').setAttribute('role','status');
+  return fields;
+}
+
+function serviceTip(parent,service){
+  const {slot,name,title,description,caution,preparation}=service;
+  const tip=add(parent,'div','','',slot+'Tip');
+  tip.hidden=true;
+  add(tip,'h3',name+' — '+title);
+  add(tip,'p',description);
+  if(caution)add(tip,'p',caution,'caution');
+  if(preparation){
+    const note=add(tip,'p','Clicking ');
+    add(note,'b','Prepare '+name);
+    note.append(preparation);
+  }
+}
+
+export function renderServices($){
+  for(const service of services){
+    if(service.dashboard){
+      const anchor=link($('dashMenu'),service.dashboard,dashboardLabel(service)+' ↗');
+      if(service===primary)anchor.id='dashboard';
+    }
+    serviceTip($('serviceTips'),service);
+  }
+  $('serviceNames').textContent=new Intl.ListFormat('en',{type:'disjunction'}).format(services.map(s=>s.name));
+  const fields={};
+  for(const service of apiServices){
+    const {slot,name}=service;
+    if(service!==primary)add($('keyPanels'),'hr','','divider');
+    fields[slot]=settingsFields($('keyPanels'),service);
+    const row=add($('serviceRows'),'tr','','',slot+'Line');
+    add(row,'th',name);
+    for(const column of ['New','Retry','Total'])add(row,'td','','',slot+column);
+    const terms=service===primary?$('reportTerms'):add($('reportTerms'),'span',' and ','',slot+'Consent');
+    link(terms,service.terms,name+' terms');
+  }
+  return fields;
+}

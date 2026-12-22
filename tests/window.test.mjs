@@ -36,9 +36,14 @@ test('removing the last card while Capture is disabled focuses Paste source',asy
   assert.equal(document.activeElement,els.pasteToggle);
 });
 
-test('dashboard stays in the header and both guides follow the acquisition order',()=>{
-  const dashboard=html.match(/<header>[\s\S]*?<a id="dashboard"[^>]*>/)[0];
-  assert.match(dashboard,/href="https:\/\/submit.spamhaus.org\/dashboard\/"/);
+test('dashboard stays in the header and both guides follow the acquisition order',async()=>{
+  const {els}=await launch();
+  assert.match(html.split('</header>')[0],/<nav id="dashMenu"/);
+  assert.equal(els.dashMenu.children[0],els.dashboard);
+  assert.deepEqual(els.dashMenu.children.map(a=>[a.textContent,a.href]),[
+    ['Spamhaus Dashboard ↗','https://submit.spamhaus.org/dashboard/'],
+    ['Spam.org My Complaints ↗','https://www.spam.org/complaints?f=mine']
+  ]);
   const help=html.split('id="help"')[1].split('</section>')[0];
   assert.equal((help.match(/<ol>/g)||[]).length,2);
   for(const part of help.split('<ol>').slice(1))assert.match(part,/Capture[\s\S]*Paste source[\s\S]*Import \.eml/);
@@ -105,8 +110,8 @@ test('opening without keys shows Review and keeps the first toolbar capture visi
 });
 
 function spamCopControls(card){
-  const row=find(card,el=>el.className==='scrow');
-  const button=find(row,el=>el.className.split(' ').includes('scbutton'));
+  const row=find(card,el=>el.className==='manualRow');
+  const button=find(row,el=>el.className.split(' ').includes('manualButton'));
   return {button,label:find(button,el=>el.tag==='span'),status:find(row,el=>el.attributes.role==='status')};
 }
 
@@ -138,12 +143,12 @@ test('SpamCop controls work without API key or terms and stay independent of Spa
   assert.equal(pre.textContent,'');
   const {button,label,status}=spamCopControls(card);
   assert.equal(label.textContent,'Prepare SpamCop');
-  assert.equal(button.className,'scbutton');
+  assert.equal(button.className,'manualButton');
   assert.equal(els.send.textContent,'Review Settings');
   assert.equal(els.send.disabled,false);
   await button.click();
   assert.equal(label.textContent,'View SpamCop');
-  assert.equal(button.className,'scbutton open');
+  assert.equal(button.className,'manualButton open');
   assert.equal(status.textContent,'Form ready for review');
   assert.equal(badge(card),'Spamhaus · Pending');
   counts(els,1,1,0,0);
@@ -406,4 +411,46 @@ test('privacy preference errors require consent and allow retry without prematur
   await started;
   assert.equal(els.firstUse.open,false);
   counts(els,0,0,0,0);
+});
+
+test('service controls preserve order, disclosures and the distinction between API and manual reporting',async()=>{
+  const ctx=await launch(),{els}=ctx;
+  assert.equal(els.serviceNames.textContent,'Spamhaus, Spam.org, or SpamCop');
+  assert.deepEqual(els.serviceTips.children.map(tip=>tip.children[0].textContent),[
+    'Spamhaus — Improve spam detection','Spam.org — File abuse complaints','SpamCop — Report unsolicited bulk email'
+  ]);
+  assert.ok(els.serviceTips.children.every(tip=>tip.hidden));
+  assert.match(find(els.orgTip,el=>el.className==='caution').textContent,/shared with the sender/);
+  assert.equal(find(els.copTip,el=>el.tag==='b').textContent,'Prepare SpamCop');
+  assert.deepEqual(els.serviceRows.children.map(row=>row.children[0].textContent),['Spamhaus','Spam.org']);
+  assert.deepEqual(els.keyPanels.children.filter(el=>el.type==='password').map(el=>el.id),['key','orgKey']);
+  assert.equal(els.ok.autocomplete,'off');
+  assert.equal(els.orgOk.autocomplete,'off');
+  ctx.add('Local review');
+  assert.equal(els.list.children.length,1);
+  assert.deepEqual([ctx.posts,ctx.orgPosts,ctx.checks],[[],[],0]);
+});
+
+test('removing or clearing highlighted cards cancels timers and releases expanded source',async t=>{
+  const ctx=await launch(),{els}=ctx;
+  t.mock.timers.enable({apis:['setTimeout']});
+  for(const action of ['remove','clear']){
+    ctx.add('Local original');
+    const card=els.list.children[0];
+    const details=find(card,el=>el.tag==='details');
+    details.open=true;
+    details.ontoggle();
+    const pre=find(details,el=>el.tag==='pre');
+    assert.equal(pre.textContent,source('Local original'));
+    assert.equal(card.attributes['data-capture'],'added');
+    const changes=t.mock.method(card,'removeAttribute');
+    if(action==='remove')removeButton(card).click();
+    else{els.clear.click();els.clearConfirm.click()}
+    assert.equal(els.list.children.length,0);
+    assert.equal(pre.textContent,'');
+    assert.equal(card.attributes['data-capture'],undefined);
+    changes.mock.resetCalls();
+    t.mock.timers.tick(5000);
+    assert.equal(changes.mock.callCount(),0);
+  }
 });

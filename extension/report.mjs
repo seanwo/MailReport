@@ -1,11 +1,10 @@
-import {hausReason} from './spamhaus.mjs';
+import {apiServices,optionalServices,primary,complaint} from './services.mjs';
+import {renderServices} from './service-ui.mjs';
 import {sendBatch,dashboards,total} from './delivery.mjs';
 import {createCard} from './cards.mjs';
 import {feedback,plural} from './feedback.mjs';
-import {readKey} from './keys.mjs';
-import {inspect,readFile} from './core.mjs';
-import {orgAccess,orgReason,orgMinimum} from './spamorg.mjs';
-import {findDuplicate,plan,status as messageStatus,submitButton} from './queue.mjs';
+import {readFile} from './core.mjs';
+import {createRow,findDuplicate,plan,status as messageStatus,submitButton} from './queue.mjs';
 import {keyPanel} from './settings.mjs';
 import {captureControls} from './capture.mjs';
 import {views} from './views.mjs';
@@ -54,13 +53,18 @@ $('dismissAbout').onclick=$('closeAbout').onclick=()=>$('about').close();
 $('about').onclose=()=>$('openAbout').focus();
 
 const rows = [];
+const cards=new WeakMap();
 let busy=true, sending=false, imports=0;
-const haus=keyPanel('spamhaus',run);
-const org=keyPanel('spamorg',run);
-const ui=views($,()=>{haus.resetInput();org.resetInput()},refresh);
-const canUseOrg=()=>haus.ready()&&org.ready();
+const fields=renderServices($);
+const controls={};
+for(const service of apiServices)controls[service.slot]=keyPanel(service,fields[service.slot],run);
+const panels=Object.values(controls);
+const {haus,org}=controls;
+const ui=views($,()=>panels.forEach(panel=>panel.resetInput()),refresh);
+$('reviewTerms').textContent='Review '+complaint.name+' Settings to resume paused reports';
+const available=({slot,requires})=>controls[requires.slot].ready()&&controls[slot].ready();
 const messages=feedback($);
-const {notice,highlight,acquisitionResult}=messages;
+const {notice,acquisitionResult}=messages;
 
 async function run(task){
   if(busy)return;
@@ -68,18 +72,21 @@ async function run(task){
   refresh();
   try{await task()}finally{
     // Losing access clears only uncommitted choices. Accepted rows keep their retries.
-    if(!canUseOrg()){
-      for(const row of rows)if(row.haus!=='submitted')row.org=null;
+    if(!available(complaint)){
+      for(const row of rows)if(row.reports.haus!=='submitted')row.reports.org=null;
     }
     busy=false;
     refresh();
   }
 }
 function refresh(changed=rows){
-  const orgReady=canUseOrg();
-  const context={busy,orgReady,hasKeys:haus.hasKey()&&org.hasKey()};
-  for(const row of changed)row.draw(context);
-  const batch=plan(rows,orgReady);
+  const availability={};
+  for(const service of optionalServices){
+    const hasKeys=controls[service.requires.slot].hasKey()&&controls[service.slot].hasKey();
+    availability[service.slot]={ready:available(service),hasKeys};
+  }
+  for(const row of changed)cards.get(row).draw({busy,availability});
+  const batch=plan(rows,availability.org.ready);
   messages.update(batch);
   $('count').textContent=String(rows.length);
   for(const [name,n] of Object.entries(batch.counts))$(name).textContent=String(n);
@@ -87,8 +94,7 @@ function refresh(changed=rows){
   $('keyToggle').disabled=busy;
   $('done').disabled=busy&&!$('settings').hidden;
   $('clear').disabled=busy||!!imports||!rows.length;
-  haus.update(busy);
-  org.update(busy);
+  for(const panel of panels)panel.update(busy);
   const button=submitButton(batch,haus.ready(),sending);
   $('reviewTerms').hidden=busy||!$('settings').hidden||!batch.paused||!!button.settings;
   $('send').textContent=button.label;
@@ -108,13 +114,14 @@ function configure(){
 $('reviewTerms').onclick=configure;
 
 function dispose(row){
-  messages.clearHighlight(row);
-  row.spamCop.dispose();
+  cards.get(row).dispose();
+  cards.delete(row);
 }
 
 function focusCard(row){
-  row.card.focus({preventScroll:true});
-  row.card.scrollIntoView({block:'nearest'});
+  const {card}=cards.get(row);
+  card.focus({preventScroll:true});
+  card.scrollIntoView({block:'nearest'});
 }
 
 function onRemove(row){
@@ -122,39 +129,36 @@ function onRemove(row){
   if(busy||index<0)return;
   dispose(row);
   rows.splice(index,1);
-  row.card.remove();
-  notice('');
+  messages.removed(row);
   refresh([]);
   const target=rows[index]??rows[index-1];
   if(target)focusCard(target);
   else ($('capture').disabled?$('pasteToggle'):$('capture')).focus();
 }
-function onChoose(row,checked){
-  if(!busy&&canUseOrg()&&row.bytes>=orgMinimum&&row.haus!=='submitted'){
-    row.org=checked?'pending':null;
+function onChoose(row,slot,checked){
+  if(slot===complaint.slot&&!busy&&available(complaint)&&row.bytes>=complaint.minimum&&row.reports.haus!=='submitted'){
+    row.reports.org=checked?'pending':null;
   }
   refresh([row]);
 }
 
 function add(raw,input){
-  const row = inspect(raw);
+  const row=createRow(raw,input);
   const prior=findDuplicate(rows,raw,input);
   if(prior){
     prior.inputs.add(input);
-    if(!$('review').hidden)$('list').scrollTop=prior.card.offsetTop;
-    highlight(prior,'duplicate');
+    const view=cards.get(prior);
+    if(!$('review').hidden)$('list').scrollTop=view.card.offsetTop;
+    view.highlight('duplicate');
     return 'duplicate';
   }
-  row.haus='pending';
-  row.org=null;
-  row.hausLabel='Pending';
-  Object.assign(row,createCard(row,{ui,configure,onChoose,onRemove}));
-  row.inputs=new Set([input]);
+  const view=createCard(row,{ui,configure,onChoose,onRemove});
+  cards.set(row,view);
   rows.unshift(row);
-  $('list').prepend(row.card);
+  $('list').prepend(view.card);
   if(!$('review').hidden)$('list').scrollTop=0;
   refresh([row]);
-  highlight(row,'added');
+  view.highlight('added');
   return 'added';
 }
 
@@ -221,9 +225,8 @@ $('clearConfirm').onclick=()=>{
   if(clearCount!==rows.length){notice('Queue changed. Review the new messages before clearing.');return}
   for(const row of rows)dispose(row);
   rows.length=0;
-  $('list').replaceChildren();
   $('paste').value='';
-  notice('');
+  messages.reset();
   refresh();
 };
 $('choose').onclick = () => $('files').click();
@@ -257,27 +260,27 @@ document.ondrop = e => {e.preventDefault();drag(false);if(!$('review').hidden)re
 function confirmBatch(batch){
   const dialog=$('confirm');
   const n=batch.work.length;
-  const hasOrg=!!total(batch.org);
+  const reasons=[];
   $('confirmText').textContent=plural(n,'message')+' to process.'+
     (batch.retries?' Includes '+plural(batch.retries,'failed report')+' for retry. If delivery was uncertain, check '+dashboards(batch.haus.retry,batch.org.retry)+' first.':'')+
     (batch.counts.submitted?' Skipping '+plural(batch.counts.submitted,'completed message')+'.':'');
-  for(const name of ['haus','org']){
-    const counts=batch[name];
-    $(name+'Line').hidden=!total(counts);
-    $(name+'New').textContent=String(counts.fresh);
-    $(name+'Retry').textContent=String(counts.retry);
-    $(name+'Total').textContent=String(total(counts));
+  for(const service of apiServices){
+    const {slot}=service;
+    const counts=batch[slot];
+    const active=!!total(counts);
+    $(slot+'Line').hidden=!active;
+    if(service!==primary)$(slot+'Consent').hidden=!active;
+    if(active)reasons.push(service.name+' — '+service.reason);
+    $(slot+'New').textContent=String(counts.fresh);
+    $(slot+'Retry').textContent=String(counts.retry);
+    $(slot+'Total').textContent=String(total(counts));
   }
   const notes=[];
-  if(batch.waiting)notes.push(plural(batch.waiting,'Spam.org report')+' will wait for Spamhaus to accept the corresponding message.');
-  if(batch.org.retry)notes.push('Spam.org retries skip Spamhaus.');
-  if(batch.paused)notes.push(plural(batch.paused,'Spam.org report')+' paused until settings are restored.');
+  if(batch.waiting)notes.push(plural(batch.waiting,complaint.name+' report')+' will wait for '+primary.name+' to accept the corresponding message.');
+  if(batch.org.retry)notes.push(complaint.name+' retries skip '+primary.name+'.');
+  if(batch.paused)notes.push(plural(batch.paused,complaint.name+' report')+' paused until settings are restored.');
   $('dependencies').hidden=!notes.length;
   $('dependencies').textContent=notes.join(' ');
-  $('orgConsent').hidden=!hasOrg;
-  const reasons=[];
-  if(total(batch.haus))reasons.push('Spamhaus — '+hausReason);
-  if(hasOrg)reasons.push('Spam.org — '+orgReason);
   $('reasons').textContent=reasons.join('\n');
   $('warning').textContent=$('privacy').textContent;
   return new Promise(resolve=>{
@@ -291,7 +294,7 @@ function confirmBatch(batch){
 
 function progress(processed,count){
   if(processed===undefined){
-    $('progressText').textContent='Checking Spamhaus categories…';
+    $('progressText').textContent='Checking '+primary.name+' categories…';
     return;
   }
   const done=processed===count;
@@ -304,41 +307,37 @@ function progress(processed,count){
 }
 
 async function deliver(batch){
-  const hausKey=(await readKey()).apiKey;
-  if(!hausKey){
-    await haus.load();
-    notice('Enter your Spamhaus key again. No email sent.','error');
+  const {blocked,reason,issues}=await sendBatch(batch,{
+    start(){
+      sending=true;
+      messages.reset();
+      refresh([]);
+    },
+    onChange:row=>refresh([row]),progress
+  });
+  if(blocked){
+    controls[blocked.slot].invalidate(reason);
+    notice(blocked===primary?'Enter your '+blocked.name+' key again. No email sent.':
+      'Check the '+blocked.name+' key in Settings and site access in your browser. No email sent.','error');
     return;
   }
-  let orgKey;
-  if(total(batch.org)){
-    orgKey=(await readKey('spamorg')).apiKey;
-    if(!orgKey||!await chrome.permissions.contains(orgAccess)){
-      await org.load();
-      notice('Check the Spam.org key in Settings and site access in your browser. No email sent.','error');
-      return;
-    }
-  }
-  sending=true;
-  notice('');
-  refresh([]);
-
-  const issues=await sendBatch(batch,{hausKey,orgKey,check:haus.check,
-    redraw:row=>refresh([row]),progress});
   messages.finish(issues);
 }
 
 const submitReports=()=>run(async()=>{
   // Freeze the exact destinations before confirmation. Later additions are
   // visible immediately, but cannot join an already reviewed batch.
-  const batch=plan(rows,canUseOrg());
+  const batch=plan(rows,available(complaint));
   if(imports||!haus.ready()||!batch.work.length)return;
   try{
     if(!await confirmBatch(batch))return;
     await deliver(batch);
   }catch{
-    if(sending)messages.finish(['Interrupted. Check '+dashboards(total(batch.haus),total(batch.org))+' before retrying.']);
-    else notice('Could not prepare submission. No email sent.','error');
+    if(sending){
+      const affected=new Set(batch.work.map(item=>item.row).filter(row=>messageStatus(row)!=='submitted'));
+      const text='Interrupted. Check '+dashboards(total(batch.haus),total(batch.org))+' before retrying.';
+      messages.finish([{text,affected}]);
+    }else notice('Could not prepare submission. No email sent.','error');
   }finally{
     sending=false;
     $('progress').hidden=true;
@@ -346,7 +345,7 @@ const submitReports=()=>run(async()=>{
   }
 });
 refresh();
-await Promise.all([haus.init(),org.init()]);
+await Promise.all(panels.map(panel=>panel.init()));
 busy=false;
 refresh();
 if(tab)void captures.capture(tab);

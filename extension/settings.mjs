@@ -1,27 +1,20 @@
 import {readKey,saveKey,forgetKey,IncompleteKeyMove} from './keys.mjs';
 import {symbol} from './views.mjs';
 import {timedDismiss} from './feedback.mjs';
-import {checkHaus} from './spamhaus.mjs';
 import {validToken} from './core.mjs';
-import {checkOrg,orgAccess} from './spamorg.mjs';
 
 const moveError='Key storage may contain two copies. Select Forget Key and enter your key again.';
 
 // Each controller owns only its service's settings. Keys are read on demand.
-export function keyPanel(service,run){
-  const org=service==='spamorg';
-  const el=name=>document.getElementById(org?'org'+name[0].toUpperCase()+name.slice(1):name);
-  const key=el('key'),remember=el('remember'),info=el('keyInfo'),ok=el('ok');
+export function keyPanel({id:service,name,access,check:checkKey},fields,run){
+  const {key,remember,keyInfo:info,ok,lookup,save,check:recheck,forget,dismissKey,termsInfo,keyText}=fields;
   const termsId=service+'TermsAccepted';
-  const lookup=el('lookup'),save=el('save'),recheck=el('check'),forget=el('forget');
-  let present=false,persistent=false,storageError=false,allowed=!org;
+  let present=false,persistent=false,storageError=false,allowed=!access;
 
-  const dismiss=timedDismiss(el('dismissKey'),()=>(present?recheck:key).focus({preventScroll:true}));
+  const dismiss=timedDismiss(dismissKey,()=>(present?recheck:key).focus({preventScroll:true}));
   function clearSuccessLater(field){
     field.prepend(symbol('statusCheck'));
-    const message=field.textContent;
     dismiss(3000,()=>{
-      if(field.textContent!==message)return;
       field.textContent='';
       field.className='';
     });
@@ -36,12 +29,15 @@ export function keyPanel(service,run){
     remember.checked=persistent;
     key.placeholder=present?'Paste a new API key to replace the current key':'Paste your API key';
     if(clearFeedback)resetLookup();
-    if(!storageError&&(allowed||!present))info.textContent='';
+    if(!storageError){
+      if(present&&!allowed)accessHint();
+      else info.textContent='';
+    }
   }
   function update(busy){
     const entered=!!key.value.trim();
-    el('keyText').textContent=storageError?'Storage error':present?(persistent?'Saved on this device':'Saved for this session'):'Not configured';
-    el('keyText').className='keystate'+(present&&!storageError?' saved':'');
+    keyText.textContent=storageError?'Storage error':present?(persistent?'Saved on this device':'Saved for this session'):'Not configured';
+    keyText.className='keystate'+(present&&!storageError?' saved':'');
     forget.hidden=!present&&!storageError;
     forget.disabled=busy||forget.hidden;
     recheck.hidden=!present||entered;
@@ -51,6 +47,12 @@ export function keyPanel(service,run){
     remember.disabled=busy||storageError;
     key.disabled=ok.disabled=busy;
   }
+  // A confirmed batch can discover a missing key or revoked access. Reflect
+  // that loss in readiness without resetting a draft or its feedback timer.
+  function invalidate(reason){
+    if(reason==='key')present=persistent=false;
+    if(reason==='access')allowed=false;
+  }
   function ready(){return present&&ok.checked&&allowed&&!storageError}
   function focus(){
     if(storageError)forget.focus();
@@ -58,9 +60,12 @@ export function keyPanel(service,run){
     else if(!ok.checked)ok.focus();
     else recheck.focus();
   }
+  function accessHint(){
+    info.textContent='Allow '+new URL(access.origins[0]).hostname+' in your browser’s extension settings, then try again.';
+  }
   async function checkAccess(){
-    allowed=await chrome.permissions.contains(orgAccess).catch(()=>false);
-    if(!allowed)info.textContent='Allow api.spam.org in your browser’s extension settings, then try again.';
+    allowed=await chrome.permissions.contains(access).catch(()=>false);
+    if(!allowed)accessHint();
     return allowed;
   }
   async function load(){
@@ -75,7 +80,7 @@ export function keyPanel(service,run){
       storageError=true;
       info.textContent=error instanceof IncompleteKeyMove?moveError:'Could not read the stored key. Try Forget Key and enter it again.';
     }
-    if(org&&present)await checkAccess();
+    if(access&&present)await checkAccess();
     resetInput();
   }
   async function init(){
@@ -84,19 +89,18 @@ export function keyPanel(service,run){
     try{
       ok.checked=(await chrome.storage.local.get(termsId))[termsId]===true;
     }catch{
-      el('termsInfo').textContent='Could not read this preference. Check the terms again.';
+      termsInfo.textContent='Could not read this preference. Check the terms again.';
     }
   }
   ok.onchange=()=>run(async()=>{
-    const note=el('termsInfo');
     try{
       if(ok.checked)await chrome.storage.local.set({[termsId]:true});
       else await chrome.storage.local.remove(termsId);
-      note.className='';
-      note.textContent='';
+      termsInfo.className='';
+      termsInfo.textContent='';
     }catch{
-      note.className='error';
-      note.textContent='Could not save this change. Your choice only applies to this window.';
+      termsInfo.className='error';
+      termsInfo.textContent='Could not save this change. Your choice only applies to this window.';
     }
   });
   key.oninput=()=>{
@@ -164,14 +168,16 @@ export function keyPanel(service,run){
     }
   });
   async function check(token){
-    if(org&&!await checkAccess())return;
+    dismiss();
+    if(access&&!await checkAccess())return;
     info.textContent='';
     lookup.className='';
     lookup.textContent='Checking API…';
-    const result=await (org?checkOrg(token):checkHaus(token));
-    lookup.className=result.category||result.ok?'ok':'error';
-    lookup.textContent=result.category?'Connected to Spamhaus':result.label;
-    if(lookup.className==='error')lookup.prepend(symbol('statusAlert'));
+    const result=await checkKey(token);
+    const success=result.category||result.ok;
+    lookup.className=success?'ok':'error';
+    lookup.textContent=result.category?'Connected to '+name:result.label;
+    if(!success)lookup.prepend(symbol('statusAlert'));
     return result;
   }
   recheck.onclick=()=>run(async()=>{
@@ -189,5 +195,5 @@ export function keyPanel(service,run){
       lookup.prepend(symbol('statusAlert'));
     }
   });
-  return {init,load,ready,focus,resetInput,update,check,hasKey:()=>present};
+  return {init,invalidate,ready,focus,resetInput,update,hasKey:()=>present};
 }

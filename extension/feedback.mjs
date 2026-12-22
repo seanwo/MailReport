@@ -24,19 +24,52 @@ export function timedDismiss(button,returnFocus){
   };
 }
 
+const feedbackDuration=3000,detailDuration=5000;
+
+export function cardHighlight(card){
+  let timer;
+  function clear(){
+    clearTimeout(timer);
+    card.removeAttribute('data-capture');
+  }
+  function show(tone){
+    clearTimeout(timer);
+    card.setAttribute('data-capture',tone);
+    timer=setTimeout(clear,feedbackDuration);
+  }
+  return {show,clear};
+}
+
 export function feedback($){
-  const feedbackDuration=3000,detailDuration=5000;
-  let deliveryDetails=null;
+  let delivery=null;
   const dismiss=timedDismiss($('dismissNotice'),()=>{
     let target=$('capture').disabled?'pasteToggle':'capture';
     if(!$('pastePanel').hidden)target='paste';
     else if(!$('filePanel').hidden)target='choose';
     $(target).focus({preventScroll:true});
   });
-  function notice(message, tone=''){
-    $('deliveryWarning').textContent='';
-    deliveryDetails=null;
-    displayNotice(message,tone);
+  // The timed banner and the latest delivery result have independent lifetimes.
+  function warningText(){
+    if(!delivery)return '';
+    return delivery.issues.map(issue=>issue.text).join(' ')||delivery.summary;
+  }
+  function notice(message,tone='',duration){
+    if(delivery)delivery.inline=false;
+    $('deliveryWarning').textContent=warningText();
+    displayNotice(message,tone,duration);
+  }
+  function reset(){
+    delivery=null;
+    notice('');
+  }
+  function removed(row){
+    if(delivery){
+      for(const issue of delivery.issues)issue.affected.delete(row);
+      delivery.issues=delivery.issues.filter(issue=>issue.affected.size);
+    }
+    // Removing a failed card is not a successful submission. Recompute any
+    // remaining failures in the warning area on the next queue refresh.
+    if(!delivery?.inline||!delivery.issues.length)notice('');
   }
   $('dismissImport').onclick=()=>{
     displayNotice('','');
@@ -51,29 +84,17 @@ export function feedback($){
     $('notice').textContent = message;
     dismiss(duration,()=>displayNotice('',''));
   }
-  function clearHighlight(row){clearTimeout(row.highlightTimer)}
-  function highlight(row,tone){
-    clearHighlight(row);
-    row.card.setAttribute('data-capture',tone);
-    row.highlightTimer=setTimeout(()=>row.card.removeAttribute('data-capture'),feedbackDuration);
-  }
-  function acquisitionNotice(message,tone,duration=feedbackDuration){
-    // A new input can arrive just as a batch finishes. Keep service warnings visible.
-    if(deliveryDetails)$('deliveryWarning').textContent=deliveryDetails.trim();
-    deliveryDetails=null;
-    displayNotice(message,tone,duration);
-  }
   function acquisitionHint(message){
-    acquisitionNotice(message,'hint');
+    notice(message,'hint',feedbackDuration);
   }
   function acquisitionError(message,duration=detailDuration){
-    acquisitionNotice(message,'error',duration);
+    notice(message,'error',duration);
   }
   function acquisitionResult({added=0,duplicate=0},errors=[]){
     if(added+duplicate+errors.length===1){
       if(errors.length)acquisitionError(errors[0].message,errors[0] instanceof IncompleteSourceError?feedbackDuration:detailDuration);
-      else if(duplicate)acquisitionNotice('Already added.','duplicate');
-      else acquisitionNotice('Message added.','ok');
+      else if(duplicate)notice('Already added.','duplicate',feedbackDuration);
+      else notice('Message added.','ok',feedbackDuration);
       return;
     }
     const counts=[];
@@ -84,19 +105,29 @@ export function feedback($){
     if(errors.length){
       acquisitionError([summary,...new Set(errors.map(e=>e.message))].join('\n'),0);
       $('dismissImport').hidden=false;
-    }else acquisitionNotice(summary,added?'ok':'duplicate');
+    }else notice(summary,added?'ok':'duplicate',feedbackDuration);
   }
   function finish(issues){
-    deliveryDetails=issues.length?'\n'+issues.join(' '):'';
+    delivery={issues,inline:true,summary:''};
+    $('deliveryWarning').textContent='';
   }
   function update(batch){
-    if(deliveryDetails===null)return;
+    if(!delivery)return;
     const summary=queueSummary(batch);
-    if(!deliveryDetails&&summary.tone==='ok'){
-      // Later queue refreshes must not restart the completion banner.
-      deliveryDetails=null;
-      displayNotice(summary.text,'ok',detailDuration);
-    }else displayNotice(summary.text+deliveryDetails,deliveryDetails?'error':summary.tone);
+    const unresolved=batch.summary.failed||batch.summary.paused;
+    delivery.summary=unresolved?summary.text:'';
+    if(!delivery.inline){
+      $('deliveryWarning').textContent=warningText();
+      if(!unresolved&&!delivery.issues.length)delivery=null;
+      return;
+    }
+    if(delivery.issues.length)displayNotice(summary.text+'\n'+warningText(),'error');
+    else if(unresolved)displayNotice(summary.text,summary.tone);
+    else{
+      // A refresh must not restart a successful banner or claim new arrivals were sent.
+      delivery=null;
+      displayNotice(summary.text,summary.tone,summary.tone==='ok'?detailDuration:0);
+    }
   }
-  return {notice,highlight,clearHighlight,acquisitionHint,acquisitionResult,acquisitionError,finish,update};
+  return {notice,reset,removed,acquisitionHint,acquisitionResult,acquisitionError,finish,update};
 }

@@ -1,4 +1,7 @@
 import test from 'node:test';
+import {createRow} from '../extension/queue.mjs';
+import {createCard} from '../extension/cards.mjs';
+import {views} from '../extension/views.mjs';
 import assert from 'node:assert/strict';
 import {source,launch,ready,find,badge,subject,removeButton,counts,orgControls,checkbox,assertOrgOutcome,original,addOrg,enableOrg} from './helpers/window.mjs';
 
@@ -71,6 +74,11 @@ test('an interrupted batch keeps its dashboard warning through later acquisition
   ctx.add('Three');
   assert.equal(els.notice.textContent,'Message added.');
   assert.match(els.deliveryWarning.textContent,/Interrupted.*Spamhaus Dashboard/);
+  removeButton(els.list.children[0]).click();
+  assert.match(els.deliveryWarning.textContent,/Interrupted.*Spamhaus Dashboard/);
+  els.clear.click();
+  els.clearConfirm.click();
+  assert.equal(els.deliveryWarning.textContent,'');
 });
 
 test('terms start unchecked and cancelling confirmation makes no requests',async()=>{
@@ -286,7 +294,7 @@ test('losing Spam.org access or either session key during confirmation blocks al
   for(const loss of ['access','apiKey','spamorgApiKey']){
     const ctx=await ready(),{els}=ctx;
     await enableOrg(ctx);
-    addOrg(ctx,'Check again');
+    const card=addOrg(ctx,'Check again');
     const requests=t.mock.method(global,'fetch');
     const pending=els.send.click();
     assert.equal(els.confirm.open,true);
@@ -298,6 +306,16 @@ test('losing Spam.org access or either session key during confirmation blocks al
     assert.deepEqual(ctx.permissions,[]);
     assert.match(els.notice.textContent,/No email sent/);
     counts(els,1,1,0,0);
+    assert.equal(checkbox(card).checked,false);
+    assert.equal(checkbox(card).disabled,true);
+    els.keyToggle.click();
+    if(loss==='access'){
+      assert.match(els.orgKeyInfo.textContent,/api\.spam\.org/);
+      assert.equal(els.orgCheck.hidden,false);
+    }else{
+      const status=loss==='apiKey'?els.keyText:els.orgKeyText;
+      assert.equal(status.textContent,'Not configured');
+    }
     requests.mock.restore();
   }
 });
@@ -625,4 +643,203 @@ test('mid-batch pause skips blocked rows and spaces only the independently eligi
   assert.deepEqual(ctx.posts,[original('Retry'),original('Rate limited')]);
   assert.deepEqual(ctx.orgPosts.map(p=>p.body),[original('Retry'),original('Retry')]);
   assert.match(els.notice.textContent,/^1 submitted · 1 failed · 1 pending/);
+});
+
+test('an uncertain report keeps its warning across unrelated removal, cancellation and failed preflight',async t=>{
+  const ctx=await ready(),{els}=ctx;
+  t.mock.timers.enable({apis:['setTimeout']});
+  ctx.add('Unconfirmed');
+  const affected=els.list.children[0];
+  ctx.answers.push(500);
+  await ctx.send();
+  assert.match(els.notice.textContent,/Unconfirmed/);
+  ctx.add('Unrelated');
+  removeButton(els.list.children[0]).click();
+  assert.match(els.deliveryWarning.textContent,/Unconfirmed.*Spamhaus Dashboard/);
+  ctx.paste('incomplete');
+  t.mock.timers.tick(30000);
+  assert.equal(els.notice.textContent,'');
+  await ctx.send(false);
+  assert.match(els.deliveryWarning.textContent,/Unconfirmed/);
+  ctx.state.abortRead=true;
+  await ctx.send();
+  assert.match(els.notice.textContent,/No email sent/);
+  assert.match(els.deliveryWarning.textContent,/Unconfirmed/);
+  assert.equal(ctx.posts.length,1);
+  ctx.add('Still pending');
+  removeButton(affected).click();
+  assert.equal(els.deliveryWarning.textContent,'');
+  assert.equal(els.notice.textContent,'');
+  counts(els,1,1,0,0);
+});
+
+test('removing a completed card keeps the remaining rate limit and updates the counts',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  ctx.add('Completed');
+  await ctx.send();
+  const completed=els.list.children[0];
+  ctx.add('Rate limited');
+  ctx.answers.push(429);
+  await ctx.send();
+  removeButton(completed).click();
+  assert.match(els.notice.textContent,/^1 failed\nSpamhaus · Rate limited/);
+  await ctx.send();
+  assert.equal(els.notice.textContent,'All reports submitted.');
+  assert.equal(els.deliveryWarning.textContent,'');
+});
+
+test('each service warning follows only its affected cards',async t=>{
+  skipBatchWait(t);
+  const ctx=await ready(),{els}=ctx;
+  await enableOrg(ctx);
+  ctx.add('Primary only');
+  const primary=els.list.children[0];
+  const both=addOrg(ctx,'Both');
+  ctx.answers.push(200,429);
+  ctx.orgAnswers.push(500);
+  await ctx.send();
+  assert.match(els.notice.textContent,/Spamhaus · Rate limited/);
+  assert.match(els.notice.textContent,/Spam.org · Delivery uncertain/);
+  ctx.add('Unrelated');
+  removeButton(primary).click();
+  assert.doesNotMatch(els.deliveryWarning.textContent,/Rate limited/);
+  assert.match(els.deliveryWarning.textContent,/Spam.org · Delivery uncertain/);
+  removeButton(both).click();
+  assert.equal(els.deliveryWarning.textContent,'');
+  assert.equal(ctx.posts.length,2);
+  assert.equal(ctx.orgPosts.length,1);
+});
+
+test('the in-flight service drives the waiting hint and both sending badges',async()=>{
+  const ctx=await ready();
+  await enableOrg(ctx);
+  const card=addOrg(ctx,'Both');
+  const respond=global.fetch,observed=[];
+  global.fetch=async(url,opts)=>{
+    if(opts.method==='POST'){
+      const {hint,outcome}=orgControls(card);
+      observed.push([badge(card),outcome.hidden?hint.textContent:outcome.textContent]);
+    }
+    return respond(url,opts);
+  };
+  await ctx.send();
+  assert.deepEqual(observed,[
+    ['Spamhaus · Sending…','Waiting for Spamhaus'],
+    ['Spamhaus · Submitted','Spam.org · Sending…']
+  ]);
+  assertOrgOutcome(card,'Submitted');
+});
+
+test('a rejected message keeps its failure summary when a later banner expires',async t=>{
+  const ctx=await ready(),{els}=ctx;
+  t.mock.timers.enable({apis:['setTimeout']});
+  ctx.add('Rejected');
+  const failed=els.list.children[0];
+  ctx.answers.push(400);
+  await ctx.send();
+  ctx.add('Unrelated');
+  t.mock.timers.tick(5000);
+  assert.equal(els.notice.textContent,'');
+  assert.equal(els.deliveryWarning.textContent,'1 failed · 1 pending');
+  removeButton(failed).click();
+  assert.equal(els.deliveryWarning.textContent,'');
+  assert.equal(els.notice.textContent,'');
+});
+
+test('removing the last failed card never claims successful submission',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  ctx.add('Failed');
+  ctx.answers.push(500);
+  await ctx.send();
+  removeButton(els.list.children[0]).click();
+  assert.equal(els.notice.textContent,'');
+  assert.equal(els.deliveryWarning.textContent,'');
+  counts(els,0,0,0,0);
+});
+
+test('changing the primary display label cannot change the dependency state',async()=>{
+  await launch();
+  const row=createRow(original('Display only'),'paste');
+  row.reports.org='pending';
+  row.reports.results.haus={label:'Sending…'};
+  const {card,draw,dispose}=createCard(row,{ui:{info(){}}});
+  const context={busy:true,availability:{org:{ready:true,hasKeys:true}}};
+  draw(context);
+  assert.equal(orgControls(card).hint.textContent,'Spam.org · Pending');
+  row.reports.results.haus.label='Different wording';
+  row.reports.inFlight='haus';
+  draw(context);
+  assert.equal(orgControls(card).hint.textContent,'Waiting for Spamhaus');
+  row.reports.inFlight=null;
+  draw(context);
+  assert.equal(orgControls(card).hint.textContent,'Spam.org · Pending');
+  dispose();
+});
+
+test('delivery checks the saved key without overwriting Settings feedback or its timer',async t=>{
+  const ctx=await ready(),{els}=ctx;
+  t.mock.timers.enable({apis:['setTimeout']});
+  await els.check.click();
+  assert.equal(els.lookup.textContent,'Connected to Spamhaus');
+  t.mock.timers.tick(1000);
+  ctx.add('Local only');
+  ctx.denied=true;
+  await ctx.send();
+  assert.match(els.notice.textContent,/Lookup denied/);
+  assert.deepEqual(ctx.posts,[]);
+  assert.equal(els.lookup.textContent,'Connected to Spamhaus');
+  assert.equal(els.dismissKey.hidden,false);
+  t.mock.timers.tick(2000);
+  assert.equal(els.lookup.textContent,'');
+  assert.equal(els.dismissKey.hidden,true);
+  ctx.denied=false;
+  await ctx.send();
+  assert.equal(ctx.posts.length,1);
+  assert.equal(els.lookup.textContent,'');
+  assert.equal(els.lookup.className,'');
+});
+
+test('preflight leaves a draft and its validation error alone while using the saved key',async t=>{
+  const ctx=await ready(),{els}=ctx;
+  ctx.add('Saved credentials');
+  els.key.value='invalid draft';
+  els.key.oninput();
+  await els.save.click();
+  const error=els.keyInfo.textContent;
+  assert.match(error,/Paste only the API key/);
+  const requests=t.mock.method(global,'fetch');
+  await ctx.send();
+  assert.deepEqual(requests.mock.calls.map(c=>c.arguments[1].headers.Authorization),['Bearer demo','Bearer demo']);
+  assert.equal(els.key.value,'invalid draft');
+  assert.equal(els.keyInfo.textContent,error);
+  assert.equal(els.lookup.textContent,'');
+});
+
+test('rebuilding a card preserves the original, input history, receipt and retry state',async()=>{
+  const {els}=await launch();
+  const ui=views(id=>els[id],()=>{},()=>{});
+  const row=createRow(original('Rebuild'),'file');
+  row.inputs.add('paste');
+  row.reports.haus='submitted';
+  row.reports.org='failed';
+  row.reports.results.haus={outcome:'submitted',label:'Already reported'};
+  row.reports.results.org={outcome:'uncertain',label:'Check the dashboard before retrying.'};
+  const saved=structuredClone(row);
+  const context={busy:false,availability:{org:{ready:true,hasKeys:true}}};
+  for(const tone of ['added','duplicate']){
+    const {card,draw,highlight,dispose}=createCard(row,{ui});
+    draw(context);
+    highlight(tone);
+    assert.equal(badge(card),'Spamhaus · Already reported');
+    assertOrgOutcome(card,'Failed');
+    const error=find(card,el=>el.className==='errorText'&&!el.hidden);
+    assert.equal(error.textContent,'Check the dashboard before retrying.');
+    const details=find(card,el=>el.tag==='details');
+    details.open=true;
+    details.ontoggle();
+    assert.equal(find(details,el=>el.tag==='pre').textContent,saved.raw);
+    assert.deepEqual(row,saved);
+    dispose();
+    assert.deepEqual(row,saved);
+  }
 });

@@ -126,17 +126,16 @@ test('saved optional key, permissions and terms restore independently without re
   assert.equal(reopened.els.orgKeyText.textContent,'Saved on this device');
 });
 
-test('controls have unique IDs, valid references and safe external links',()=>{
+test('controls have unique IDs, valid references and safe external links',async()=>{
+  const {els}=await launch();
   const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
   assert.equal(new Set(ids).size,ids.length);
   for(const icon of ['statusCheck','statusAlert','information','statusClose']){
     assert.match(html,new RegExp('<symbol\\s+[^>]*\\bid="'+icon+'"'));
   }
-  for(const id of ['dismissNotice','dismissKey','orgDismissKey']){
-    const button=html.match(new RegExp('<button\\s+[^>]*\\bid="'+id+'"[^>]*>.*?</button>','s'))[0];
-    assert.match(button,/^<button\b[^>]*aria-label="Dismiss [^"]+"/);
-    assert.match(button,/<svg\b[^>]*aria-hidden="true"[^>]*>\s*<use\b[^>]*href="#statusClose"/);
-  }
+  const notice=html.match(/<button\s+[^>]*\bid="dismissNotice"[^>]*>.*?<\/button>/s)[0];
+  assert.match(notice,/^<button\b[^>]*aria-label="Dismiss [^"]+"/);
+  assert.match(notice,/<svg\b[^>]*aria-hidden="true"[^>]*>\s*<use\b[^>]*href="#statusClose"/);
   for(const [,refs] of html.matchAll(/\s(?:for|aria-controls|aria-labelledby|aria-describedby)="([^"]+)"/g)){
     for(const ref of refs.split(/\s+/))assert.ok(ids.includes(ref),ref);
   }
@@ -146,13 +145,35 @@ test('controls have unique IDs, valid references and safe external links',()=>{
     const rel=tag.match(/\srel="([^"]+)"/)[1].split(/\s+/);
     assert.ok(rel.includes('noopener')&&rel.includes('noreferrer'),tag);
   }
-  assert.ok(html.includes('https://www.spam.org/complaints?f=mine'));
-  const settings=html.split('id="settings"')[1].split('</section>')[0];
-  for(const id of ['key','orgKey']){
-    const field=settings.match(new RegExp('<input [^>]*id="'+id+'"[^>]*>'))[0];
-    assert.match(field,/type="password"/);
-    assert.match(field,/autocomplete="off"/);
+  for(const [button,name] of [[els.dismissKey,'Spamhaus'],[els.orgDismissKey,'Spam.org']]){
+    assert.equal(button.tag,'button');
+    assert.equal(button.attributes['aria-label'],'Dismiss '+name+' confirmation');
+    const [svg]=button.children;
+    assert.equal(svg.tag,'svg');
+    assert.equal(svg.attributes['aria-hidden'],'true');
+    assert.equal(svg.children[0].attributes.href,'#statusClose');
   }
+  for(const field of [els.key,els.orgKey]){
+    assert.ok(els.keyPanels.contains(field));
+    assert.equal(field.tag,'input');
+    assert.equal(field.type,'password');
+    assert.equal(field.autocomplete,'off');
+    assert.equal(field.spellcheck,false);
+    assert.ok(find(els.keyPanels,node=>node.tag==='label'&&node.htmlFor===field.id));
+  }
+  function links(node){
+    return node.tag==='a'?[node]:node.children.flatMap(links);
+  }
+  for(const anchor of [els.dashMenu,els.keyPanels,els.reportTerms].flatMap(links)){
+    assert.match(anchor.href,/^https:\/\//);
+    assert.equal(anchor.target,'_blank');
+    assert.equal(anchor.rel,'noopener noreferrer');
+  }
+  assert.deepEqual(links(els.keyPanels).map(a=>a.href),[
+    'https://auth.spamhaus.org/','https://auth.spamhaus.org/account','https://submit.spamhaus.org/terms-conditions/',
+    'https://spam.org/register','https://www.spam.org/api','https://spam.org/tos','https://www.spam.org/privacy'
+  ]);
+  assert.deepEqual(links(els.reportTerms).map(a=>a.href),['https://submit.spamhaus.org/terms-conditions/','https://spam.org/tos']);
   assert.doesNotMatch(html,/\son\w+=|<style>/i);
   assert.match(manifest.content_security_policy.extension_pages,/connect-src https:\/\/submit.spamhaus.org https:\/\/api.spam.org;/);
 });

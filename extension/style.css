@@ -148,22 +148,22 @@ article[data-capture=duplicate]{border-color:#699bdc;background:#eef5ff;box-shad
 article summary{min-height:23px;font-size:12px}
 pre{font:11px/1.6 monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:#f1f5f7;padding:11px;border-radius:7px;color:#405863;margin:9px 0 0;clear:both}
 .errorText{margin:8px 0 0}
-.orgrow{clear:both;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin-top:8px;min-height:24px}
-.orgrow .choice{margin:0;font-size:12.5px;gap:7px}
-.orgrow input{width:15px;height:15px}
-.orgrow .choice:has(input:disabled:not(:checked)){color:#8697a0}
-.orgrow .link{color:#00695c;text-decoration:underline;padding:0}
-.orghint{font-size:11.5px;color:#607782}
+.optionalRow{clear:both;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin-top:8px;min-height:24px}
+.optionalRow .choice{margin:0;font-size:12.5px;gap:7px}
+.optionalRow input{width:15px;height:15px}
+.optionalRow .choice:has(input:disabled:not(:checked)){color:#8697a0}
+.optionalRow .link{color:#00695c;text-decoration:underline;padding:0}
+.optionalHint{font-size:11.5px;color:#607782}
 .waiting{--ink:#526874;--tint:#eaf0f3}
-.scrow{clear:both;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;border-top:1px solid #e1e9ec;padding-top:9px;margin-top:9px}
-article .scbutton{border-color:#79ad9f;color:#00695c;padding:7px 11px;font-size:12px}
-article .scbutton svg{width:14px;height:14px}
-article .scbutton.open{background:#eaf7f3;border-color:#a1cfc4}
-.scstatus{font-size:11.5px;color:#607782}
-.scstatus.filled{color:#00695c;font-weight:600}
-.scstatus.login,.scstatus.split{color:#895707;font-weight:600}
-.scstatus.large,.scstatus.failed,.scstatus.occupied{color:#ac3434}
-.scstatus.filled::before,.scstatus.login::before,.scstatus.split::before{content:"● "}
+.manualRow{clear:both;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;border-top:1px solid #e1e9ec;padding-top:9px;margin-top:9px}
+article .manualButton{border-color:#79ad9f;color:#00695c;padding:7px 11px;font-size:12px}
+article .manualButton svg{width:14px;height:14px}
+article .manualButton.open{background:#eaf7f3;border-color:#a1cfc4}
+.manualStatus{font-size:11.5px;color:#607782}
+.manualStatus.filled{color:#00695c;font-weight:600}
+.manualStatus.login,.manualStatus.split{color:#895707;font-weight:600}
+.manualStatus.large,.manualStatus.failed,.manualStatus.occupied{color:#ac3434}
+.manualStatus.filled::before,.manualStatus.login::before,.manualStatus.split::before{content:"● "}
 
 /* Feedback and submission */
 #dismissImport{align-self:flex-end}

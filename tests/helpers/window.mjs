@@ -27,7 +27,10 @@ class Element{
   removeAttribute(k){delete this.attributes[k]}
   getBoundingClientRect(){return {left:20,width:16,top:50,bottom:66}}
   contains(target){return target===this||this.children.some(c=>c.contains(target))}
-  append(el){this.children.push(el)}
+  append(el){
+    if(typeof el==='string')this.textContent=(this.textContent||'')+el;
+    else this.children.push(el);
+  }
   prepend(el){el.remove();el.parent=this;this.children.unshift(el)}
   remove(){if(this.parent)this.parent.children=this.parent.children.filter(el=>el!==this)}
   replaceChildren(){this.children=[]}
@@ -62,7 +65,18 @@ async function launch(state=profile(),installed=manifest,hash=''){
   for(const id of ['privacy','confirmTitle','confirmSend']){
     els[id].textContent=html.match(new RegExp('id="'+id+'"[^>]*>([^<]+)'))[1];
   }
-  global.document={createElementNS:(_,tag)=>Object.assign(new Element(),{tag}),getElementById:k=>els[k],createElement:tag=>Object.assign(new Element(),{tag})};
+  global.document={createElementNS:(_,tag)=>Object.assign(new Element(),{tag}),getElementById:k=>els[k],createElement(tag){
+    const el=Object.assign(new Element(),{tag});
+    Object.defineProperty(el,'id',{
+      get(){return this.attributes.id},
+      set(id){
+        assert.ok(!els[id],'Duplicate id: '+id);
+        this.attributes.id=id;
+        els[id]=this;
+      }
+    });
+    return el;
+  }};
   global.history={replaceState(){}};
   global.location={hash,pathname:'/report.html'};
   const ctx={els,state,posts:[],checks:0,answers:[],denied:false};
@@ -149,7 +163,7 @@ function counts(els,total,pending,submitted,failed){
   assert.deepEqual(['count','pending','submitted','failed'].map(id=>Number(els[id].textContent)),[total,pending,submitted,failed]);
 }
 
-const orgLine=card=>find(card,el=>el.className==='orgrow');
+const orgLine=card=>find(card,el=>el.className==='optionalRow');
 const checkbox=card=>find(orgLine(card),el=>el.tag==='input');
 export function orgControls(card){
   const line=orgLine(card);

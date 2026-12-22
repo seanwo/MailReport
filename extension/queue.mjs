@@ -1,3 +1,15 @@
+import {inspect} from './core.mjs';
+
+// Only acquisition history and delivery state can change after acceptance.
+// The original and its display fields stay independent of the card lifecycle.
+export function createRow(raw,input){
+  return Object.freeze({
+    ...inspect(raw),
+    inputs:new Set([input]),
+    reports:{haus:'pending',org:null,inFlight:null,results:{}}
+  });
+}
+
 // Compare temporary strings only. Webmail, the clipboard and .eml files
 // can represent line breaks and header continuations differently.
 function multipartMarker(headers){
@@ -57,9 +69,9 @@ export function findDuplicate(rows,raw,input){
 
 // Each row has one Spamhaus state and an optional Spam.org state.
 // The visible counts are messages, whereas the confirmation counts service calls.
-export function status(row){
-  if(row.haus==='failed'||row.org==='failed')return 'failed';
-  if(row.haus==='submitted' && (!row.org||row.org==='submitted'))return 'submitted';
+export function status({reports}){
+  if(reports.haus==='failed'||reports.org==='failed')return 'failed';
+  if(reports.haus==='submitted' && (!reports.org||reports.org==='submitted'))return 'submitted';
   return 'pending';
 }
 
@@ -75,7 +87,7 @@ export function queueSummary({summary:counts}){
 
 // A new Spam.org step depends on Spamhaus. A previously accepted row does not.
 export function eligible({sendHaus,sendOrg,row},paused){
-  return (sendHaus&&!paused.haus)||(sendOrg&&!paused.org&&row.haus==='submitted');
+  return (sendHaus&&!paused.haus)||(sendOrg&&!paused.org&&row.reports.haus==='submitted');
 }
 
 export function plan(rows,orgReady){
@@ -85,18 +97,19 @@ export function plan(rows,orgReady){
   const haus={fresh:0,retry:0},org={fresh:0,retry:0};
   let waiting=0,paused=0,retries=0;
   for(const row of rows){
+    const {reports}=row;
     const state=status(row);
     counts[state]++;
-    const blocked=!orgReady&&row.haus==='submitted'&&state!=='submitted';
+    const blocked=!orgReady&&reports.haus==='submitted'&&state!=='submitted';
     summary[blocked?'paused':state]++;
     if(state==='submitted')continue;
-    const sendHaus=row.haus!=='submitted';
-    const wantsOrg=!!row.org && row.org!=='submitted';
+    const sendHaus=reports.haus!=='submitted';
+    const wantsOrg=!!reports.org && reports.org!=='submitted';
     const sendOrg=wantsOrg && orgReady;
     if(wantsOrg&&!orgReady)paused++;
     if(!sendHaus&&!sendOrg)continue;
-    if(sendHaus)haus[row.haus==='failed'?'retry':'fresh']++;
-    if(sendOrg)org[row.org==='failed'?'retry':'fresh']++;
+    if(sendHaus)haus[reports.haus==='failed'?'retry':'fresh']++;
+    if(sendOrg)org[reports.org==='failed'?'retry':'fresh']++;
     if(sendHaus&&sendOrg)waiting++;
     if(state==='failed')retries++;
     work.push({row,sendHaus,sendOrg});
