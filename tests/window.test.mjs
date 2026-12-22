@@ -201,7 +201,7 @@ test('footer and About show the installed version even for unpublished builds',a
   const repo='https://github.com/seanwo/SpamBeacon';
   assert.deepEqual([...about.matchAll(/<a href="([^"]+)"/g)].map(m=>m[1]),[
     'https://github.com/seanwo',repo+'/blob/main/LICENSE',repo,
-    repo+'/releases',repo+'/issues',repo+'#privacy--security'
+    repo+'/releases',repo+'/issues',repo+'/blob/main/PRIVACY.md'
   ]);
 });
 

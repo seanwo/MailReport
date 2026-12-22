@@ -106,24 +106,14 @@ SpamBeacon prepares messages up to 50,000 characters for SpamCop, subject to any
 
 ## Privacy & Security
 
-SpamBeacon runs locally in your browser. It contains no analytics, advertising, or telemetry and uses no intermediary server.
+SpamBeacon runs locally in your browser without analytics, advertising, or tracking. It does not send your emails or API keys to the developer.
 
-### Data storage
+- Messages stay in memory until you remove them or close the review window.
+- API keys stay in session memory by default, with optional encrypted local storage.
+- Reports go directly to the services you choose. SpamCop can access the email as soon as its form is filled.
+- SpamBeacon does not monitor your inbox, modify your messages, or request your mailbox password.
 
-- **API keys** — By default, each key stays in memory for the current browser session. **Remember on this device** saves it locally using AES-256-GCM encryption. The encryption key resides in the same browser profile, so use this option only on a trusted computer. **Forget Key** removes the key for that service. If an interrupted move leaves storage in an uncertain state, use **Forget Key** and enter the key again.
-
-- **Preferences** — SpamBeacon saves each service’s terms acceptance separately in your browser profile.
-
-- **Messages** — The review queue stays in memory. Closing the review window clears the queue. A message already copied into a SpamCop tab remains there.
-
-### Data sharing
-
-
-- **Spamhaus** — For each message being submitted to Spamhaus, SpamBeacon sends the complete original email and fixed reporting reason directly to Spamhaus over HTTPS. Previously accepted messages are not resent to Spamhaus when completing Spam.org submissions. It uses your API key for authentication. Spamhaus key checks request the list of reporting categories without sending email content.
-
-- **Spam.org** — Only selected complaints send the full original and fixed reason to Spam.org over HTTPS. Complaint recipients may see the original, potentially including the sender. The subject may become public. Spam.org key checks send your key with an empty request body and no email. SpamBeacon infers likely access from a specific error response. This is an unofficial check and may stop working if the API changes.
-
-- **SpamCop** — **Prepare SpamCop** places the complete message in SpamCop’s web form. The page can access it as soon as the form is filled. You decide whether to process the message and send reports.
+Read the [Privacy Policy](PRIVACY.md) for details about data access, storage, and sharing.
 
 ### Browser permissions
 
@@ -137,8 +127,6 @@ SpamBeacon requests access to all four reporting sites at installation. Spam.org
 | `submit.spamhaus.org` | Check API access and submit reports. |
 | `api.spam.org` | Check the Spam.org key and submit selected complaints. |
 | `www.spamcop.net` and `members.spamcop.net` | Prefill SpamCop forms. |
-
-SpamBeacon does not monitor your inbox in the background, request your mailbox password, or modify your messages.
 
 ## License
 
