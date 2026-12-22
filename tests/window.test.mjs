@@ -344,6 +344,10 @@ async function firstUse(state){
   const ctx=await Promise.race([shown.promise,started]);
   assert.equal(ctx.els.firstUse.open,true);
   assert.equal(ctx.listener,undefined);
+  assert.equal(ctx.els.capture.onclick,undefined);
+  assert.equal(ctx.els.files.onchange,undefined);
+  assert.equal(ctx.els.keyToggle.onclick,undefined);
+  assert.equal(ctx.els.send.onclick,undefined);
   assert.equal(document.onpaste,undefined);
   assert.equal(document.ondrop,undefined);
   return {els:ctx.els,started};
@@ -453,4 +457,41 @@ test('removing or clearing highlighted cards cancels timers and releases expande
     t.mock.timers.tick(5000);
     assert.equal(changes.mock.callCount(),0);
   }
+});
+
+test('cancelling Clear all keeps the queue and reopening uses the current count',async()=>{
+  const ctx=await launch(),{els}=ctx;
+  ctx.add('First');
+  const first=els.list.children[0];
+  els.clear.click();
+  assert.match(els.clearText.textContent,/Remove 1 message and/);
+  els.keep.click();
+  assert.equal(els.clearDialog.open,false);
+  assert.equal(els.list.children[0],first);
+  ctx.add('Second');
+  els.clear.click();
+  assert.match(els.clearText.textContent,/Remove 2 messages and/);
+  els.clearConfirm.click();
+  counts(els,0,0,0,0);
+});
+
+test('intake stays disabled until consent finishes saving',async()=>{
+  const state=profile();
+  delete state.local.privacyNoticeV1;
+  const saved=Promise.withResolvers();
+  chrome.storage.local.set=()=>saved.promise;
+  chrome.tabs.get=async id=>({id,url:'https://example.invalid/'});
+  const {els,started}=await firstUse(state);
+  const accepting=els.agreePrivacy.click();
+  let prevented=false;
+  els.firstUse.oncancel({preventDefault(){prevented=true}});
+  assert.equal(prevented,true);
+  assert.equal(els.declinePrivacy.disabled,true);
+  assert.equal(document.onpaste,undefined);
+  assert.equal(els.capture.onclick,undefined);
+  saved.resolve();
+  await accepting;
+  await started;
+  assert.equal(typeof document.onpaste,'function');
+  assert.equal(typeof els.capture.onclick,'function');
 });

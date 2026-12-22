@@ -1,5 +1,6 @@
+import {spamOrgMinBytes} from './limits.mjs';
 import {checkHaus,hausReason} from './spamhaus.mjs';
-import {checkOrg,orgAccess,orgMinimum,orgReason} from './spamorg.mjs';
+import {checkOrg,orgAccess,orgReason} from './spamorg.mjs';
 import {spamCopTab} from './spamcop.mjs';
 
 // id identifies stored credentials. slot preserves the existing queue and DOM names.
@@ -22,7 +23,7 @@ export const complaint={
   title:'File abuse complaints',
   description:'Use Spam.org to file trackable complaints about unsolicited email you never subscribed to.',
   caution:'Your email may be shared with the sender and the subject made public.',
-  check:checkOrg,access:orgAccess,minimum:orgMinimum,reason:orgReason
+  check:checkOrg,access:orgAccess,minimum:spamOrgMinBytes,reason:orgReason
 };
 
 export const services=[primary,complaint,{
@@ -35,3 +36,7 @@ export const apiServices=services.filter(service=>service.method==='api');
 export const optionalServices=apiServices.filter(service=>service.requires);
 export const manualServices=services.filter(service=>service.method==='manual');
 export const dashboardLabel=service=>service.name+' '+service.dashboardTitle;
+
+export function dashboards(haus,org){
+  return [haus&&'the '+dashboardLabel(primary),org&&dashboardLabel(complaint)].filter(Boolean).join(' and ');
+}

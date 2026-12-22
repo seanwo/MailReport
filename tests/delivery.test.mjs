@@ -843,3 +843,21 @@ test('rebuilding a card preserves the original, input history, receipt and retry
     assert.deepEqual(row,saved);
   }
 });
+
+test('a previous confirmation cannot authorize a later batch when its dialog is dismissed',async t=>{
+  const ctx=await ready(),{els}=ctx;
+  ctx.add('Confirmed');
+  await ctx.send();
+  ctx.add('Dismissed');
+  const requests=t.mock.method(global,'fetch');
+  const pending=els.send.click();
+  assert.equal(els.confirm.open,true);
+  assert.equal(els.confirm.returnValue,'');
+  els.confirm.close();
+  await pending;
+  assert.equal(requests.mock.callCount(),0);
+  assert.equal(els.progress.hidden,true);
+  assert.equal(els.progressText.textContent,'');
+  assert.equal(els.send.disabled,false);
+  counts(els,2,1,1,0);
+});

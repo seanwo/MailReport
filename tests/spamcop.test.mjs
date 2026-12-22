@@ -16,8 +16,8 @@ function page(){
     querySelectorAll:q=>q==='textarea'?[box]:[]};
   const context={URL,location:{origin:home.slice(0,-1)},getComputedStyle:()=>({visibility:'visible'}),
     document:{baseURI:home,querySelector:q=>q.includes('Log Out'),querySelectorAll:()=>[form]}};
-  const run=vm.runInNewContext('('+reportingPage.toString()+')',context);
-  return {box,form,context,run};
+  const injected=vm.runInNewContext('('+reportingPage.toString()+')',context);
+  return {box,form,context,injected,run:raw=>injected(raw,50000)};
 }
 test('hidden action field does not shadow destination, literal fill, normalized newlines, no second write',()=>{
   const {box,run}=page();
@@ -204,7 +204,7 @@ test('SpamCop opens a regular window when the last window is private or unavaila
     assert.deepEqual(created,[{url:home,type:'normal',focused:true}]);
     assert.deepEqual(queries,privateWindow?[]:[{windowId:9,active:true}]);
     assert.equal(c.view.phase,'filled');
-    assert.deepEqual(b.calls.map(call=>call.args),[undefined,[original]]);
+    assert.deepEqual(b.calls.map(call=>call.args),[undefined,[original,50000]]);
     c.dispose();
   }
 });
@@ -231,7 +231,7 @@ test('SpamCop isolates opening, probing and focus errors without refilling a pre
   b.tabs.update=update;
   await c.open();
   assert.equal(b.opened.length,1);
-  assert.deepEqual(b.calls.map(call=>call.args),[undefined,[original]]);
+  assert.deepEqual(b.calls.map(call=>call.args),[undefined,[original,50000]]);
 });
 
 test('only reporting hosts are required, restricted SpamCop access blocks opening until restored',async()=>{
@@ -257,7 +257,7 @@ test('two messages use separate tabs, double click and View never refill, close 
   const b=browser(),a=b.card('first'),c=b.card('second');
   await Promise.all([a.open(),a.open(),c.open()]);
   assert.equal(b.opened.length,2);
-  assert.deepEqual(b.calls.filter(x=>x.args),[{id:1,args:['first']},{id:2,args:['second']}]);
+  assert.deepEqual(b.calls.filter(x=>x.args),[{id:1,args:['first',50000]},{id:2,args:['second',50000]}]);
   await a.open();
   await b.complete(1,'ready');
   assert.deepEqual(b.focus,[1]);
@@ -281,7 +281,7 @@ test('login redirects and split form wait with no source passed until the verifi
   assert.ok(b.calls.every(x=>!x.args));
   await b.complete(1,'ready');
   assert.equal(c.view.phase,'filled');
-  assert.deepEqual(b.calls.at(-1).args,[original]);
+  assert.deepEqual(b.calls.at(-1).args,[original,50000]);
 });
 test('occupied and unknown forms require explicit retry on the existing tab',async()=>{
   const b=browser(),c=b.card();
@@ -337,7 +337,7 @@ test('closing a tab during a write prevents a late result from marking the card 
     return write.promise;
   };
   const opening=c.open();
-  assert.deepEqual(await started.promise,[original]);
+  assert.deepEqual(await started.promise,[original,50000]);
   b.tabs.onRemoved.emit(1);
   write.resolve([{result:'filled',frameId:0,documentId:'doc1'}]);
   await opening;
@@ -383,4 +383,14 @@ test('oversize messages cannot trigger host access',async()=>{
   await c.open();
   assert.equal(c.view.disabled,true);
   assert.equal(b.accessChecks.length,0);
+});
+
+test('SpamCop enforces its own ceiling even when the form has no limit',()=>{
+  const {form,box,injected}=page();
+  delete form.attrs.onsubmit;
+  assert.equal(injected(),'ready');
+  for(const limit of [undefined,0,NaN,'50000',10])assert.equal(injected(original,limit),'large');
+  assert.equal(injected('a'.repeat(50001),50000),'large');
+  assert.equal(box.value,'');
+  assert.equal(injected('a'.repeat(50000),50000),'filled');
 });

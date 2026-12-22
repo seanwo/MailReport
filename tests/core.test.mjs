@@ -1,6 +1,8 @@
+import {visibleSource,webmailTarget} from '../extension/webmail.mjs';
+import {messageMaxBytes} from '../extension/limits.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {inspect,readFile,visibleSource} from '../extension/core.mjs';
+import {inspect,readFile} from '../extension/core.mjs';
 const raw='Received: from test.invalid\r\nFrom: Sender <sender@example.invalid>\r\nSubject: Example\r\n continued\r\n\r\nThis is a local "test".';
 test('keeps message verbatim and unfolds summary',async()=>{
  assert.equal(inspect(raw).subject,'Example continued');
@@ -58,8 +60,17 @@ test('limits decoded labels without breaking emoji or dropping the sender addres
 function simulateSource({selection,origin='https://outlook.live.com',search='',nodes=[],activeElement=null,dialogs=[]}={}){
  global.location={origin,search};
  global.document={getSelection:()=>selection,activeElement,querySelectorAll:selector=>selector.startsWith('[role=')?dialogs:nodes};
- return visibleSource();
+ return visibleSource(webmailTarget(origin),messageMaxBytes);
 }
+test('capture rejects stale origins and invalid reader settings before accessing the DOM',()=>{
+ const origin='https://mail.google.com';
+ const target=webmailTarget(origin);
+ global.location={origin};
+ global.document={get activeElement(){assert.fail('read page before validation')}};
+ for(const limit of [undefined,NaN,0,-1,1.5])assert.deepEqual(visibleSource(target,limit),{});
+ assert.deepEqual(visibleSource({id:'unknown',origin},messageMaxBytes),{});
+ assert.deepEqual(visibleSource(webmailTarget('https://outlook.live.com'),messageMaxBytes),{});
+});
 test('automatic capture skips hidden text and requires a supported source view',()=>{
  const origin='https://mail.google.com';
  const hidden={getClientRects:()=>[],textContent:raw+' hidden'};
@@ -115,4 +126,11 @@ test('Outlook reads accessible dialog frames only',()=>{
  assert.equal(simulateSource({dialogs:[modal]}).raw,raw);
  frame.contentDocument=null;
  assert.deepEqual(simulateSource({dialogs:[modal]}),{});
+});
+test('Outlook skips nested source fragments and uses the complete visible original',()=>{
+ const nested={parentElement:{closest:()=>true},textContent:raw+' fragment',getClientRects:()=>[1]};
+ const complete={getClientRects:()=>[1],childElementCount:1,innerText:'',textContent:raw};
+ const nodes=[nested,{textContent:''},{textContent:'Dialog title'},complete];
+ const dialog={getClientRects:()=>[1],querySelectorAll:q=>q==='div,section'?nodes:[]};
+ assert.deepEqual(simulateSource({dialogs:[dialog]}),{raw});
 });

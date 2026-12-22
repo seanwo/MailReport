@@ -44,7 +44,7 @@
 <section id="help" aria-labelledby="helpTitle" hidden>
   <p>Select your email provider to view instructions.</p>
   <details>
-    <summary><svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg>Gmail</summary>
+    <summary><svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg><span id="gmailName"></span></summary>
     <ol>
       <li><b>Capture</b> — Open the email and select <b>⋮ → Show original</b>. Leave the new tab open and click the SpamBeacon toolbar icon. If SpamBeacon already has access to the tab, you can also use <b>Capture</b>.</li>
       <li><b>Paste source</b> — From the original message view, select <b>Copy to clipboard</b>, then click <b>Paste source</b> in SpamBeacon and paste into the box.</li>
@@ -52,7 +52,7 @@
     </ol>
   </details>
   <details>
-    <summary><svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg>Outlook.com (Hotmail)</summary>
+    <summary><svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg><span id="outlookName"></span></summary>
     <ol>
       <li><b>Capture</b> — Open the email and select <b>⋯ → View → View message source</b>. Leave the source visible and click the SpamBeacon toolbar icon. If SpamBeacon already has access to the tab, you can also use <b>Capture</b>.</li>
       <li><b>Paste source</b> — Select and copy the entire message source, then click <b>Paste source</b> in SpamBeacon and paste into the box.</li>
@@ -96,7 +96,7 @@
       <input hidden type="file" multiple accept=".eml" id="files">
       <button id="choose">Choose files</button>
     </div>
-    <small>Maximum size: 150 KB per message.</small>
+    <small>Maximum size: <span id="fileLimit"></span> per message.</small>
   </section>
   <div class="noticeBar">
     <svg aria-hidden="true"><use id="noticeIcon"/></svg>
@@ -144,7 +144,7 @@
   <div id="fileTip" hidden>
     <h3>Import .eml files</h3>
     <p>Download your emails as .eml files, then select them using <b>Import .eml</b> or drag and drop them into SpamBeacon.</p>
-    <p>Multiple files are supported. Maximum size is 150 KB per message.</p>
+    <p>Multiple files are supported. Maximum size is <span id="importLimit"></span> per message.</p>
   </div>
   <div id="serviceTips"></div>
   <button id="guide" class="link">View webmail instructions →</button>

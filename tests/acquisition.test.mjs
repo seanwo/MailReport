@@ -1,8 +1,9 @@
+import {visibleSource,webmailTarget} from '../extension/webmail.mjs';
+import {messageMaxBytes} from '../extension/limits.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import {visibleSource} from '../extension/core.mjs';
 import {profile,launch,source,ready,badge,subject,removeButton,counts,checkbox,original,addOrg,enableOrg,browser} from './helpers/window.mjs';
 
 test('capture failure never opens help and successful capture leaves explicit help choice intact',async()=>{
@@ -182,7 +183,7 @@ test('toolbar, Capture and injected source reader agree on supported webmail ori
     await ctx.els.capture.click();
     assert.deepEqual(calls,allowed?[23,23]:[],origin);
     location.origin=origin;
-    assert.deepEqual(visibleSource(),allowed?{raw}:{},origin);
+    assert.deepEqual(visibleSource(webmailTarget(origin),messageMaxBytes),allowed?{raw}:{},origin);
   }
   assert.deepEqual(ctx.permissions,[]);
   assert.deepEqual(ctx.posts,[]);
@@ -660,4 +661,82 @@ test('file-first duplicates remember matching Capture and Paste paths in either 
     await els.files.onchange();
     counts(els,2,1,1,0);
   }
+});
+
+test('overlapping picker and drop imports block clearing and submission until both finish',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  ctx.add('Existing');
+  const picker=Promise.withResolvers(),drop=Promise.withResolvers();
+  const pendingFile=read=>({name:'synthetic.eml',size:100,arrayBuffer:()=>read.promise});
+  els.files.files=[pendingFile(picker)];
+  const first=els.files.onchange();
+  const second=document.ondrop({preventDefault(){},dataTransfer:{files:[pendingFile(drop)]}});
+  assert.equal(els.clear.disabled,true);
+  assert.equal(els.send.disabled,true);
+  drop.resolve(new TextEncoder().encode(source('Dropped')).buffer);
+  await second;
+  counts(els,2,2,0,0);
+  assert.equal(els.clear.disabled,true);
+  assert.equal(els.send.disabled,true);
+  picker.resolve(new TextEncoder().encode(source('Picked')).buffer);
+  await first;
+  counts(els,3,3,0,0);
+  assert.equal(els.clear.disabled,false);
+  assert.equal(els.send.disabled,false);
+  assert.deepEqual(ctx.posts,[]);
+});
+
+test('file picker and drag indicators stay local to Review',async t=>{
+  const {els}=await launch();
+  const choose=t.mock.method(els.files,'click',()=>{});
+  els.choose.click();
+  assert.equal(choose.mock.callCount(),1);
+  const drop=t.mock.method(els.drop.classList,'toggle');
+  const toggle=t.mock.method(els.fileToggle.classList,'toggle');
+  document.ondragover({preventDefault(){}});
+  document.ondragleave();
+  els.keyToggle.click();
+  document.ondragover({preventDefault(){}});
+  await document.ondrop({preventDefault(){},dataTransfer:{files:[new File([source('Skipped')],'test.eml')]}});
+  for(const indicator of [drop,toggle]){
+    assert.deepEqual(indicator.mock.calls.map(call=>call.arguments),[
+      ['over',true],['over',false],['over',false],['over',false]
+    ]);
+  }
+  counts(els,0,0,0,0);
+});
+
+test('webmail headings and file size guidance match the supported providers and byte limit',async()=>{
+  const {els}=await ready();
+  assert.equal(els.gmailName.textContent,'Gmail');
+  assert.equal(els.outlookName.textContent,'Outlook.com (Hotmail)');
+  assert.equal(els.fileLimit.textContent,'150 KB');
+  assert.equal(els.importLimit.textContent,'150 KB');
+});
+
+test('isolated capture rechecks the exact tab origin and limit before reading a selection',async()=>{
+  const ctx=await ready();
+  const origin='https://outlook.live.com';
+  browser(ctx,{id:23,url:origin+'/mail/0/'});
+  let script;
+  chrome.scripting.executeScript=async options=>{script=options;return [{result:{}}]};
+  await ctx.els.capture.click();
+  const [target,limit]=JSON.parse(JSON.stringify(script.args));
+  assert.deepEqual(target,{id:'outlook',origin});
+  assert.equal(limit,150000);
+  let reads=0;
+  const raw=source('Example');
+  const location={origin:'https://mail.google.com'};
+  const document={getSelection:()=>{reads++;return raw}};
+  const read=vm.runInNewContext('('+script.func.toString()+')',{location,document,TextEncoder});
+  for(const next of ['https://example.invalid','https://outlook.office.com','https://mail.google.com']){
+    location.origin=next;
+    assert.deepEqual({...read(target,limit)},{});
+  }
+  location.origin=origin;
+  assert.deepEqual({...read(target)},{});
+  assert.deepEqual({...read({id:'unknown',origin},limit)},{});
+  assert.equal(reads,0);
+  assert.equal(read(target,10).large,true);
+  assert.equal(read(target,limit).raw,raw);
 });

@@ -1,8 +1,8 @@
+import {spamOrgMinBytes} from './limits.mjs';
 import {inspect,requestTimeout,validToken} from './core.mjs';
 
 const endpoint = 'https://api.spam.org/v1/report';
 export const orgAccess = {origins:['https://api.spam.org/*']};
-export const orgMinimum=100;
 export const orgReason = 'Not Subscribed';
 const emptyBody = 'Empty request body. Post the raw message with Content-Type: message/rfc822.';
 
@@ -36,7 +36,7 @@ export async function checkOrg(key){
 
 export async function submitOrg(key,raw){
   if(!validToken(key))return {outcome:'paused',label:'Check your Spam.org API key.'};
-  if(inspect(raw).bytes<orgMinimum)return {outcome:'rejected',label:'Spam.org requires at least '+orgMinimum+' bytes.'};
+  if(inspect(raw).bytes<spamOrgMinBytes)return {outcome:'rejected',label:'Spam.org requires at least '+spamOrgMinBytes+' bytes.'};
   try{
     const {status,data}=await post(key,raw);
     const result=data?.results;

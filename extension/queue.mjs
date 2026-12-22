@@ -90,6 +90,8 @@ export function eligible({sendHaus,sendOrg,row},paused){
   return (sendHaus&&!paused.haus)||(sendOrg&&!paused.org&&row.reports.haus==='submitted');
 }
 
+export const total=counts=>counts.fresh+counts.retry;
+
 export function plan(rows,orgReady){
   const work=[];
   const counts={pending:0,submitted:0,failed:0};

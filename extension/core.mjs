@@ -1,7 +1,8 @@
+import {messageMaxBytes,messageSizeLabel} from './limits.mjs';
+
 export const requestTimeout=30000;
 export const validToken=key=>!!key&&/^[!-~]+$/.test(key);
-const MAX=150000;
-export const sizeLimitError='Message exceeds the 150 KB limit.';
+export const sizeLimitError='Message exceeds the '+messageSizeLabel+' limit.';
 
 // Decode RFC 2047 words only for the review card. Keep the original for every service.
 function decodeWord(charset, encoding, text){
@@ -54,7 +55,7 @@ export class IncompleteSourceError extends Error {}
 
 export function inspect(raw){
   const bytes=new TextEncoder().encode(raw).length;
-  if(bytes>MAX) throw Error(sizeLimitError);
+  if(bytes>messageMaxBytes) throw Error(sizeLimitError);
   const [head,...body]=raw.split(/\r?\n\r?\n/);
   if(!body.join('').trim() || !/^from:[ \t]*\S/im.test(head) ||
      !/^(received|date|message-id|return-path):/im.test(head) ||
@@ -67,73 +68,10 @@ export function inspect(raw){
 }
 export async function readFile(f){
   if(!/\.eml$/i.test(f.name)) throw Error('Select an .eml file.');
-  if(f.size>MAX)throw Error(sizeLimitError);
+  if(f.size>messageMaxBytes)throw Error(sizeLimitError);
   let bytes;
   try{bytes=await f.arrayBuffer()}
   catch{throw Error('Unable to read this file.')}
   try{return new TextDecoder('utf-8',{fatal:true}).decode(bytes)}
   catch{throw Error('Select a UTF-8 .eml file.')}
-}
-// Called by chrome.scripting in an isolated world. No mailbox APIs, cookies or network.
-export function visibleSource(){
-  // Self-contained for chrome.scripting.executeScript. Never scan the mailbox.
-  const gmail=location.origin==='https://mail.google.com';
-  const outlook=['https://outlook.live.com','https://outlook.office.com','https://outlook.office365.com'].includes(location.origin);
-  if(!gmail&&!outlook)return {};
-  const original=gmail&&new URLSearchParams(location.search).get('view')==='om';
-  let headersOnly=false, tooLarge=false;
-  function candidate(value){
-    if(typeof value!=='string')return;
-    const text=value.replace(/^(?:[ \t]*\r?\n)+/,'');
-    if(!/^[\w-]+:/.test(text))return;
-    const separator=/\r?\n\r?\n/.exec(text);
-    const head=separator?text.slice(0,separator.index):text;
-    if(!/^(received|message-id|date|return-path):/im.test(head))return;
-    if(!/^from:[ \t]*\S/im.test(head)||!separator||!text.slice(separator.index).trim()){
-      headersOnly=true;return;
-    }
-    if(text.length>150000||new TextEncoder().encode(text).length>150000){tooLarge=true;return}
-    return {raw:text};
-  }
-  // A deliberate selection works even when a provider changes the source UI.
-  const focused=document.activeElement;
-  const selected=focused?.tagName==='TEXTAREA'&&focused.selectionEnd>focused.selectionStart
-    ? focused.value.slice(focused.selectionStart,focused.selectionEnd)
-    : document.getSelection?.()?.toString();
-  const picked=candidate(selected);
-  const failure=()=>tooLarge?{large:true}:headersOnly?{headersOnly:true}:{};
-  if(picked||headersOnly||tooLarge)return picked||failure();
-  if(!original&&!outlook)return {};
-  function read(node){
-    if(!node.getClientRects().length)return;
-    if(node.tagName==='TEXTAREA')return candidate(node.value);
-    // innerText preserves rendered line breaks from <br> and block elements.
-    if(node.childElementCount)return candidate(node.innerText)||candidate(node.textContent);
-    return candidate(node.textContent);
-  }
-  const selectors=original?'#raw_message_text,pre,textarea':
-    ':is([role="dialog"],[aria-modal="true"],dialog) :is(pre,textarea,[role="textbox"],code)';
-  for(const node of document.querySelectorAll(selectors)){
-    const found=read(node);
-    if(found)return found;
-  }
-  if(outlook){
-    // Some Outlook builds put raw text in a scrolling div inside a modal.
-    for(const dialog of document.querySelectorAll('[role="dialog"],[aria-modal="true"],dialog')){
-      if(!dialog.getClientRects().length||dialog.querySelector?.('[contenteditable="true"]'))continue;
-      const nodes=dialog.querySelectorAll?.('div,section')||[];
-      for(const node of nodes){
-        if(node.parentElement?.closest('pre,textarea,code,[role="textbox"]'))continue;
-        if(!/^[\s]*[\w-]+:/.test(node.textContent||''))continue;
-        const found=read(node);
-        if(found)return found;
-      }
-      for(const frame of dialog.querySelectorAll?.('iframe')||[]){
-        if(!frame.getClientRects().length)continue;
-        const body=frame.contentDocument?.body;
-        if(body){const found=read(body);if(found)return found}
-      }
-    }
-  }
-  return failure();
 }

@@ -1,14 +1,16 @@
+import {spamCopMaxUnits} from './limits.mjs';
+
 // The review window owns each tab association. No stored messages, cookies or passwords.
 const home = 'https://www.spamcop.net/';
 const sites = [home, 'https://members.spamcop.net/'];
 const access = {origins:sites.map(site => site+'*')};
 
-// SpamCop's formval(50000) measures the normalized textarea value in JS string units.
-export const tooLarge = raw => raw.replace(/\r\n?/g,'\n').length > 50000;
+// SpamCop's formval measures the normalized textarea value in JS string units.
+export const tooLarge = raw => raw.replace(/\r\n?/g,'\n').length > spamCopMaxUnits;
 
 // Executed in the isolated world of the top document. Keep self-contained.
 // Probe without the source, then validate again on the same document before filling.
-export function reportingPage(raw){
+export function reportingPage(raw,maxUnits){
   const origin = location.origin;
   if(!['https://www.spamcop.net','https://members.spamcop.net'].includes(origin))return 'unknown';
   const logout = document.querySelector('#login input[type="submit"][value="Log Out"]');
@@ -33,7 +35,7 @@ export function reportingPage(raw){
   if(raw===undefined)return 'ready';
   const text = raw.replace(/\r\n?/g,'\n');
   const limit = form.getAttribute('onsubmit')?.match(/formval\(\s*(\d+)\s*\)/);
-  if(text.length>50000 || (limit && text.length>Number(limit[1])) ||
+  if(!Number.isSafeInteger(maxUnits) || maxUnits<1 || text.length>maxUnits || (limit && text.length>Number(limit[1])) ||
      (box.maxLength>=0 && text.length>box.maxLength))return 'large';
   box.value = text;
   return box.value===text ? 'filled' : 'unknown';
@@ -89,7 +91,7 @@ export function spamCopTab(raw, render, api=chrome){
       let state=probe?.result;
       if(state==='ready' && probe.documentId && probe.frameId===0){
         const [write]=await api.scripting.executeScript({
-          target:{tabId,documentIds:[probe.documentId]},func:reportingPage,args:[raw]
+          target:{tabId,documentIds:[probe.documentId]},func:reportingPage,args:[raw,spamCopMaxUnits]
         });
         if(token!==revision)return;
         state=write?.result;

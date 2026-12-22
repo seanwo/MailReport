@@ -9,6 +9,15 @@ export function symbol(name){
   return svg;
 }
 
+export function setupAbout($){
+  const {version,author}=chrome.runtime.getManifest();
+  $('footerVersion').textContent=$('aboutVersion').textContent='v'+version;
+  $('copyrightName').textContent=author;
+  $('openAbout').onclick=()=>$('about').showModal();
+  $('dismissAbout').onclick=$('closeAbout').onclick=()=>$('about').close();
+  $('about').onclose=()=>$('openAbout').focus();
+}
+
 // One shared, viewport-positioned popover. Never insert message content here.
 export function views($,resetKeys,refresh){
   const popup=$('infoPanel'),list=$('list');

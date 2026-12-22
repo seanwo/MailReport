@@ -1,14 +1,8 @@
-import {apiServices,primary,complaint,dashboardLabel} from './services.mjs';
+import {apiServices,primary,complaint,dashboards} from './services.mjs';
 import {submitHaus} from './spamhaus.mjs';
 import {submitOrg} from './spamorg.mjs';
-import {eligible} from './queue.mjs';
+import {eligible,total} from './queue.mjs';
 import {readKey} from './keys.mjs';
-
-export const total=counts=>counts.fresh+counts.retry;
-
-export function dashboards(haus,org){
-  return [haus&&'the '+dashboardLabel(primary),org&&dashboardLabel(complaint)].filter(Boolean).join(' and ');
-}
 
 // Only after confirmation. Keep credentials local and report readiness changes
 // without consulting the Settings controls or validating an unsaved draft.

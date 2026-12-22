@@ -1,9 +1,6 @@
-import {sizeLimitError,visibleSource} from './core.mjs';
-
-const webmail = [
-  'https://mail.google.com', 'https://outlook.live.com',
-  'https://outlook.office.com', 'https://outlook.office365.com'
-];
+import {sizeLimitError} from './core.mjs';
+import {messageMaxBytes} from './limits.mjs';
+import {visibleSource,webmailTarget} from './webmail.mjs';
 
 async function sourceTab(tabId){
   if(tabId!=null)return chrome.tabs.get(tabId);
@@ -28,13 +25,13 @@ export function captureControls($,acquire,{acquisitionError:showError,acquisitio
     try{
       // Toolbar gestures already grant activeTab for this particular tab.
       const tab=await sourceTab(tabId);
-      if(!Number.isInteger(tab?.id)||tab.id<0||tab.discarded||!tab.url||
-        !webmail.includes(new URL(tab.url).origin)){
+      const target=tab?.url&&!tab.discarded&&webmailTarget(new URL(tab.url).origin);
+      if(!Number.isInteger(tab?.id)||tab.id<0||!target){
         if(tabId!=null)return;
         showHint('No source found. Open the original in webmail and click the SpamBeacon toolbar icon.');
         return;
       }
-      const result=(await chrome.scripting.executeScript({target:{tabId:tab.id},func:visibleSource}))[0]?.result;
+      const result=(await chrome.scripting.executeScript({target:{tabId:tab.id},func:visibleSource,args:[target,messageMaxBytes]}))[0]?.result;
       if(result?.large)showError(sizeLimitError);
       else if(result?.headersOnly)showError('Only headers detected. Import the original .eml file to include the message body.');
       else if(result?.raw)acquire(result.raw);
