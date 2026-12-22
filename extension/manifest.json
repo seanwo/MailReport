@@ -1,8 +1,8 @@
 {
   "manifest_version":3,
   "name":"Mail Report",
-  "description":"Review and report spam from Gmail and Outlook.com (Hotmail) using Spamhaus, Spam.org and SpamCop.",
-  "version":"1.2.4",
+  "description":"Review and report spam from Gmail and Outlook.com (Hotmail) using Spamhaus, Spam.org, and SpamCop.",
+  "version":"1.2.5",
   "author":"Sean Wohlgemuth",
   "minimum_chrome_version":"116",
   "permissions":["activeTab","scripting","storage"],

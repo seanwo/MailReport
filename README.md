@@ -2,7 +2,7 @@
 
 ### Don’t just delete spam. Fight back.
 
-Mail Report turns unwanted emails from Gmail and Outlook.com (Hotmail) into actionable reports for Spamhaus, SpamCop and Spam.org. Help expose abusive senders, disrupt spam campaigns and protect inboxes everywhere.
+Mail Report turns unwanted emails from Gmail and Outlook.com (Hotmail) into actionable reports for Spamhaus, SpamCop, and Spam.org. Help expose abusive senders, disrupt spam campaigns, and protect inboxes everywhere.
 
 **Make every spam email count.**
 
@@ -11,7 +11,7 @@ Mail Report turns unwanted emails from Gmail and Outlook.com (Hotmail) into acti
 <p align="center">
   <br>
   <img src="docs/images/main.screenshot.webp" width="48%" alt="Mail Report review queue with one pending Spamhaus report and optional Spam.org and SpamCop controls">
-  <img src="docs/images/settings.screenshot.webp" width="48%" alt="Mail Report settings with separate API key controls, checks and terms for Spamhaus and Spam.org">
+  <img src="docs/images/settings.screenshot.webp" width="48%" alt="Mail Report settings with separate API key controls, checks, and terms for Spamhaus and Spam.org">
 </p>
 
 | Service | What it does | API keys required |
@@ -26,7 +26,7 @@ Mail Report requires a desktop browser based on Chromium 116 or later with Manif
 
 1. Download the Mail Report ZIP from the [latest release](https://github.com/seanwo/MailReport/releases/latest) and extract it to a permanent folder.
 2. Open your browser’s extensions page using the address below.
-3. Enable **Developer mode**, click **Load unpacked** and select the folder containing `manifest.json`. If you cloned the repository, select its `extension` folder.
+3. Enable **Developer mode**, click **Load unpacked**, and select the folder containing `manifest.json`. If you cloned the repository, select its `extension` folder.
 4. Pin Mail Report to the toolbar.
 
 | Browser | Extensions page |
@@ -67,9 +67,9 @@ Both highlights last three seconds. Click **×** to dismiss a timed notice early
 
 ## Report spam
 
-Review each message before sharing it. The full original can contain private addresses, links and attachments.
+Review each message before sharing it. The full original can contain private addresses, links, and attachments.
 
-Reporting spam contributes to abuse prevention and threat intelligence. It does not guarantee that a sender will be blocked, that a provider will take action or that similar messages will stop arriving.
+Reporting spam contributes to abuse prevention and threat intelligence. It does not guarantee that a sender will be blocked, that a provider will take action, or that similar messages will stop arriving.
 
 ### Set up reporting
 
@@ -78,7 +78,7 @@ Open **Settings** or click **Review Settings** to finish setup, even with an emp
 - **Spamhaus** — Get a [Spamhaus API key](https://auth.spamhaus.org/account) and review the [Spamhaus terms](https://submit.spamhaus.org/terms-conditions/).
 - **Spam.org (optional)** — Get a [Spam.org API key](https://www.spam.org/api) and review the [terms](https://spam.org/tos) and [privacy policy](https://www.spam.org/privacy).
 
-For each service you configure, enter its API key, click **Save & Check Key** and check the terms box if you agree. A failed or inconclusive check leaves your previous API key in place. To recheck the current API key, leave the field blank and click **Check API**.
+For each service you configure, enter its API key, click **Save & Check Key**, and check the terms box if you agree. A failed or inconclusive check leaves your previous API key in place. To recheck the current API key, leave the field blank and click **Check API**.
 
 **Remember on this device** moves the current API key immediately, even if you’ve typed a replacement. It doesn’t run another check. Terms preferences save independently. **Done** returns to the queue and discards unsaved API key edits.
 
@@ -86,7 +86,7 @@ For each service you configure, enter its API key, click **Save & Check Key** an
 
 1. Review the queue. Spamhaus receives each new report with the reason “I received this unsolicited email and suspect it is spam.”
 2. Select **Also submit to Spam.org** only for messages you never subscribed to. The reason is always **Not Subscribed**. This option starts unchecked and requires both services to be configured and a message of at least 100 bytes. Spam.org may share the original with the sender and make the subject public.
-3. Click **Submit Reports**. Review the destinations, reasons and retry counts, then click **Confirm Submission**. If all work is blocked, **Review Settings** takes you to the affected service.
+3. Click **Submit Reports**. Review the destinations, reasons, and retry counts, then click **Confirm Submission**. If all work is blocked, **Review Settings** takes you to the affected service.
 4. Keep the review window open. Progress shows your position in the eligible batch. Messages added after the confirmation opens wait for the next batch.
 
 Spam.org receives a selected message only after Spamhaus accepts it or reports a duplicate. At that point the checkbox becomes a status and the choice is locked. If Spamhaus rejects the message, you can still change the choice.
@@ -97,13 +97,13 @@ The summary covers the whole queue, including new arrivals. Each card keeps its 
 
 If a service pauses, other eligible work continues. Check the [Spamhaus Dashboard](https://submit.spamhaus.org/dashboard/) or [Spam.org My Complaints](https://www.spam.org/complaints?f=mine) before retrying uncertain deliveries.
 
-Losing a required API key, consent or access clears unlocked Spam.org choices. Outstanding Spam.org steps appear as **paused** in the summary and stay under **Pending** or **Failed** in the queue. Restore access in **Settings** and click **Done**.
+Losing a required API key, consent, or access clears unlocked Spam.org choices. Outstanding Spam.org steps appear as **paused** in the summary and stay under **Pending** or **Failed** in the queue. Restore access in **Settings** and click **Done**.
 
 Click **Submit Reports** again to confirm retries alongside new messages. Completed destinations are skipped. Closing the review window clears all pending work and retries.
 
 ### SpamCop (optional)
 
-Click **Prepare SpamCop** on a message. Sign in to SpamCop if needed. Review the prefilled source, click **Process Spam** and check the recipients before sending.
+Click **Prepare SpamCop** on a message. Sign in to SpamCop if needed. Review the prefilled source, click **Process Spam**, and check the recipients before sending.
 
 Mail Report prepares messages up to 50,000 characters for SpamCop, subject to any smaller limit imposed by the form. Larger messages may still be eligible for Spamhaus and Spam.org.
 
@@ -111,7 +111,7 @@ Mail Report prepares messages up to 50,000 characters for SpamCop, subject to an
 
 ## Privacy & Security
 
-Mail Report runs locally in your browser. It contains no analytics, advertising or telemetry and uses no intermediary server.
+Mail Report runs locally in your browser. It contains no analytics, advertising, or telemetry and uses no intermediary server.
 
 ### Data storage
 
@@ -138,11 +138,11 @@ Mail Report requests access to all four reporting sites at installation. Spam.or
 | `api.spam.org` | Check the Spam.org key and submit selected complaints. |
 | `www.spamcop.net` and `members.spamcop.net` | Prefill SpamCop forms. |
 
-Mail Report does not monitor your inbox in the background, request your mailbox password or modify your messages.
+Mail Report does not monitor your inbox in the background, request your mailbox password, or modify your messages.
 
 ## License
 
-> Mail Report was built to solve a personal problem and is shared freely with the community. You're welcome to use, modify and share it. The only reason for the commercial restriction is to prevent others from selling something I intended to give away for free.
+> Mail Report was built to solve a personal problem and is shared freely with the community. You're welcome to use, modify, and share it. The only reason for the commercial restriction is to prevent others from selling something I intended to give away for free.
 
 Mail Report is available under the [MIT License](https://opensource.org/license/mit) with the [Commons Clause v1.0](https://commonsclause.com/). You need separate permission to sell Mail Report or offer a paid product or service whose value comes entirely or substantially from its functionality.
 
