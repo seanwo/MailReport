@@ -1,8 +1,15 @@
 # Mail Report for Chromium Browsers
 
-Review and report spam from Gmail and Outlook.com (Hotmail) using Spamhaus, Spam.org and SpamCop. Mail Report leaves your mailbox unchanged.
+### Don’t just delete spam. Fight back.
+
+Mail Report turns unwanted emails from Gmail and Outlook.com (Hotmail) into actionable reports for Spamhaus, SpamCop and Spam.org. Help expose abusive senders, disrupt spam campaigns and protect inboxes everywhere.
+
+**Make every spam email count.**
+
+---
 
 <p align="center">
+  <br>
   <img src="docs/images/main.screenshot.webp" width="48%" alt="Mail Report review queue with one pending Spamhaus report and optional Spam.org and SpamCop controls">
   <img src="docs/images/settings.screenshot.webp" width="48%" alt="Mail Report settings with separate API key controls, checks and terms for Spamhaus and Spam.org">
 </p>
