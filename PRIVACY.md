@@ -8,7 +8,7 @@ SpamBeacon helps you review and report unwanted email. It runs locally in your b
 
 SpamBeacon processes the original emails you capture, paste, or import so you can review them, identify duplicates, and report spam. Each original includes the headers, addresses, subject, message body, and any attachments.
 
-When you click the toolbar icon or **Capture**, SpamBeacon checks the active tab’s address and looks for selected or visible message source on supported Gmail and Outlook pages. It does not monitor your inbox in the background, request your mailbox password, or modify your messages.
+When you click the toolbar icon or **Capture**, SpamBeacon checks the active tab’s address and looks for visible or selected original message source on supported webmail pages. It does not monitor your inbox in the background, request your mailbox password, or modify your messages.
 
 ## Data sharing
 
@@ -26,7 +26,7 @@ Each service handles the information it receives under its own privacy practices
 
 - **Messages** stay in the review queue in memory until you remove them or close the review window.
 - **API keys** stay in browser session memory by default. **Remember on this device** saves a key locally using AES-256-GCM encryption. The encryption key resides in the same browser profile, so use this option only on a trusted device. Use **Forget Key** to remove a service’s stored key.
-- **Preferences** for key storage and acceptance of service terms stay in your browser profile until you change or clear them.
+- **Preferences** for the first-use privacy acknowledgement, key storage, and acceptance of service terms stay in your browser profile until you change or clear them.
 
 SpamBeacon does not sync messages or credentials between devices.
 

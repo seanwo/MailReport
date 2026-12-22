@@ -5,13 +5,13 @@ const webmail = [
   'https://outlook.office.com', 'https://outlook.office365.com'
 ];
 
-async function activeSource(){
+async function sourceTab(tabId){
+  if(tabId!=null)return chrome.tabs.get(tabId);
   // The focused window at click time is the review popup. Exclude popups.
   const win=await chrome.windows.getLastFocused({windowTypes:['normal']});
   if(win?.type!=='normal'||!Number.isInteger(win.id))return;
   const [tab]=await chrome.tabs.query({active:true,windowId:win.id});
-  if(Number.isInteger(tab?.id)&&tab.id>=0&&!tab.discarded&&tab.url&&
-    webmail.includes(new URL(tab.url).origin))return tab.id;
+  return tab;
 }
 
 export function captureControls($,acquire,{acquisitionError:showError,acquisitionHint:showHint}){
@@ -27,12 +27,14 @@ export function captureControls($,acquire,{acquisitionError:showError,acquisitio
     detecting();
     try{
       // Toolbar gestures already grant activeTab for this particular tab.
-      const id=tabId??await activeSource();
-      if(!Number.isInteger(id)){
+      const tab=await sourceTab(tabId);
+      if(!Number.isInteger(tab?.id)||tab.id<0||tab.discarded||!tab.url||
+        !webmail.includes(new URL(tab.url).origin)){
+        if(tabId!=null)return;
         showHint('No source found. Open the original in webmail and click the SpamBeacon toolbar icon.');
         return;
       }
-      const result=(await chrome.scripting.executeScript({target:{tabId:id},func:visibleSource}))[0]?.result;
+      const result=(await chrome.scripting.executeScript({target:{tabId:tab.id},func:visibleSource}))[0]?.result;
       if(result?.large)showError(sizeLimitError);
       else if(result?.headersOnly)showError('Only headers detected. Import the original .eml file to include the message body.');
       else if(result?.raw)acquire(result.raw);

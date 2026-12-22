@@ -40,7 +40,8 @@ class Element{
 }
 function profile(){
   const state=setupStorage();
-  state.local={};
+  state.local={privacyNoticeV1:true};
+  chrome.tabs={get:async id=>({id,url:'https://mail.google.com/'})};
   global.chrome.storage.local={
     get:async k=>({[k]:state.local[k]}),
     set:async values=>Object.assign(state.local,values),
@@ -97,7 +98,12 @@ async function launch(state=profile(),installed=manifest,hash=''){
     const code=ctx.answers.shift()||200;
     return Response.json(code===200?{id:'receipt'}:{status:code,message:'unable to parse email content'},{status:code});
   };
+  if(state.onNotice)els.firstUse.showModal=()=>{
+    els.firstUse.open=true;
+    state.onNotice(ctx);
+  };
   await import('../../extension/report.mjs?window='+(++seq));
+  if(hash)await new Promise(resolve=>setImmediate(resolve));
   ctx.paste=text=>{
     if(els.pastePanel.hidden)els.pasteToggle.click();
     let prevented=false;
@@ -192,7 +198,7 @@ function browser(ctx,tab){
     assert.deepEqual(options,{windowTypes:['normal']});
     return {id:12,type:'normal'};
   }};
-  chrome.tabs={query:async options=>{
+  chrome.tabs={get:async()=>tab,query:async options=>{
     assert.deepEqual(options,{active:true,windowId:12});
     return [tab];
   }};

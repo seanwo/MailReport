@@ -165,7 +165,7 @@
   <div id="list" aria-label="Queued messages" role="region" tabindex="0"></div>
   <div id="empty">
     <strong>Add your first message</strong>
-    <p>Use <b>Capture</b> directly from webmail, <b>Paste source</b> from your clipboard, or <b>Import .eml</b> from your device.</p>
+    <p>Use <b>Capture</b> on supported webmail pages, <b>Paste source</b> from your clipboard, or <b>Import .eml</b> from your device.</p>
     <p><em>Tip: Press ⌘V / Ctrl+V to add a copied message directly.</em></p>
     <button id="emptyGuide" class="link">View webmail instructions</button>
   </div>
@@ -257,6 +257,19 @@
     <hr>
     <p>SpamBeacon is an independent project and is not affiliated with or endorsed by Spamhaus, Spam.org, or SpamCop.</p>
     <div class="row"><button id="closeAbout" class="primary" autofocus>Close</button></div>
+  </div>
+</dialog>
+<dialog id="firstUse" aria-labelledby="firstUseTitle">
+  <h2 id="firstUseTitle" tabindex="-1" autofocus>How SpamBeacon uses your data</h2>
+  <p>When you click the toolbar icon or <b>Capture</b>, SpamBeacon checks the active tab’s address and looks for visible or selected original message source on supported webmail pages. SpamBeacon keeps captured, pasted, and imported emails in memory for review until you remove them or close this window.</p>
+  <p>After you confirm, SpamBeacon sends the complete email, including attachments, to Spamhaus and, if selected, Spam.org. Spam.org may share it with the sender and make the subject public.</p>
+  <p><b>Prepare SpamCop</b> copies the complete email into SpamCop’s web form. SpamCop can read it immediately, before you submit the form.</p>
+  <p>Each API key goes only to its service to check access and send reports. Keys stay in memory unless you choose to save them on this device.</p>
+  <p><b>Skip sensitive email.</b> <a href="https://github.com/seanwo/SpamBeacon/blob/main/PRIVACY.md" target="_blank" rel="noopener noreferrer">Privacy policy</a></p>
+  <p id="privacyError" role="alert" hidden>Could not save your choice. Try again or cancel.</p>
+  <div class="row">
+    <button id="declinePrivacy">Cancel</button>
+    <button id="agreePrivacy" class="primary">I agree and continue</button>
   </div>
 </dialog>
 <dialog id="confirm" aria-labelledby="confirmTitle" aria-describedby="confirmText">

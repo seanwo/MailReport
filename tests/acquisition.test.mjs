@@ -142,7 +142,7 @@ test('rapid toolbar clicks serialize creation, reuse the review window and pass 
     },
     tabs:{update:async(id,options)=>calls.push(['tab',id,{...options}])}
   });
-  click({id:41,url:'https://mail.google.com/?view=om'});
+  click({id:41,get url(){throw Error('Do not inspect the address before consent')}});
   click({id:42,url:'https://outlook.live.com/mail/'});
   click({id:43,url:'https://example.invalid/'});
   await new Promise(resolve=>setImmediate(resolve));
@@ -151,7 +151,7 @@ test('rapid toolbar clicks serialize creation, reuse the review window and pass 
   creation.resolve();
   await new Promise(resolve=>setImmediate(resolve));
   const reuse=capture=>['lookup',['window',7,{focused:true}],['tab',8,{active:true}],['capture',{capture}]];
-  assert.deepEqual(calls,[...launch,...reuse(42),...reuse(0)]);
+  assert.deepEqual(calls,[...launch,...reuse(42),...reuse(43)]);
 });
 
 test('toolbar, Capture and injected source reader agree on supported webmail origins',async()=>{
@@ -174,10 +174,13 @@ test('toolbar, Capture and injected source reader agree on supported webmail ori
     const tab={id:23,url:origin+'/'};
     click(tab);
     await new Promise(resolve=>setImmediate(resolve));
-    assert.equal(launches.pop(),'report.html#'+(allowed?23:0),origin);
+    assert.equal(launches.pop(),'report.html#23',origin);
     const calls=browser(ctx,tab);
-    await ctx.els.capture.click();
+    ctx.listener({capture:23},{id:chrome.runtime.id});
+    await new Promise(resolve=>setImmediate(resolve));
     assert.deepEqual(calls,allowed?[23]:[],origin);
+    await ctx.els.capture.click();
+    assert.deepEqual(calls,allowed?[23,23]:[],origin);
     location.origin=origin;
     assert.deepEqual(visibleSource(),allowed?{raw}:{},origin);
   }
@@ -191,6 +194,7 @@ test('overlapping toolbar captures keep both originals and stay busy until both 
   const pending=new Map();
   chrome.scripting={executeScript:({target})=>new Promise(resolve=>pending.set(target.tabId,resolve))};
   for(const id of [41,42])ctx.listener({capture:id},{id:chrome.runtime.id});
+  await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual([...pending.keys()],[41,42]);
   pending.get(42)([{result:{raw:source('Second')}}]);
   await new Promise(resolve=>setImmediate(resolve));
@@ -300,6 +304,10 @@ test('masked, unsupported and discarded tabs replace stale notices without readi
     assert.equal(els.notice.className,'hint');
     counts(els,0,0,0,0);
     assert.deepEqual(ctx.permissions,[]);
+    ctx.listener({capture:23},{id:chrome.runtime.id});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(calls,[]);
+    chrome.tabs.get=async id=>({id,url:'https://mail.google.com/'});
     await ctx.capture({raw:original('Toolbar')});
     counts(els,1,1,0,0);
   }

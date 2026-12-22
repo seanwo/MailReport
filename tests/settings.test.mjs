@@ -86,7 +86,7 @@ test('session, saved key, check and removal remain independent of terms and queu
   assert.equal(n.lookup.className,'ok');
   await n.forget.click();
   assert.deepEqual(state.session,{});assert.equal(state.record,undefined);
-  assert.deepEqual(state.local,{spamhausTermsAccepted:true});
+  assert.deepEqual(state.local,{privacyNoticeV1:true,spamhausTermsAccepted:true});
   assert.equal(n.ok.checked,true);
   n.ok.checked=false;await n.ok.onchange();
   assert.equal((await launch(state)).els.ok.checked,false);
@@ -94,7 +94,10 @@ test('session, saved key, check and removal remain independent of terms and queu
 
 test('preference read errors do not grant acceptance and write errors are visible',async()=>{
   const state=profile();
-  chrome.storage.local.get=async()=>{throw Error('read failure')};
+  chrome.storage.local.get=async key=>{
+    if(key==='privacyNoticeV1')return state.local;
+    throw Error('read failure');
+  };
   chrome.storage.local.set=async()=>{throw Error('write failure')};
   const ctx=await launch(state);
   ctx.els.keyToggle.click();

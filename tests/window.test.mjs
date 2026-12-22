@@ -331,3 +331,79 @@ test('settings and shared help replace the review view and preserve its queue an
   assert.deepEqual(ctx.permissions,[]);
   assert.equal(ctx.posts.length,0);
 });
+
+async function firstUse(state){
+  const shown=Promise.withResolvers();
+  state.onNotice=shown.resolve;
+  const started=launch(state,undefined,'#42');
+  const ctx=await Promise.race([shown.promise,started]);
+  assert.equal(ctx.els.firstUse.open,true);
+  assert.equal(ctx.listener,undefined);
+  assert.equal(document.onpaste,undefined);
+  assert.equal(document.ondrop,undefined);
+  return {els:ctx.els,started};
+}
+
+test('first use waits for agreement before tab access, resumes capture once and remembers only privacy consent',async()=>{
+  const state=profile(),calls=[];
+  delete state.local.privacyNoticeV1;
+  chrome.tabs.get=async id=>{calls.push(id);return {id,url:'https://mail.google.com/'}};
+  chrome.scripting={executeScript:async({target})=>{
+    calls.push(target.tabId);
+    return [{result:{raw:original('First capture')}}];
+  }};
+  const {els,started}=await firstUse(state);
+  assert.deepEqual(calls,[]);
+  const notice=html.match(/<dialog id="firstUse".*?<\/dialog>/s)[0];
+  assert.match(notice,/SpamCop can read it immediately, before you submit/);
+  assert.match(notice,/PRIVACY.md/);
+  await els.agreePrivacy.click();
+  const ctx=await started;
+  assert.deepEqual(calls,[42,42]);
+  counts(els,1,1,0,0);
+  assert.equal(els.firstUse.open,false);
+  assert.deepEqual(state.local,{privacyNoticeV1:true});
+  assert.deepEqual(ctx.posts,[]);
+  assert.deepEqual(ctx.orgPosts,[]);
+  assert.equal(ctx.checks,0);
+  const reopened=await launch(state);
+  assert.ok(!reopened.els.firstUse.open);
+  counts(reopened.els,0,0,0,0);
+});
+
+test('Cancel and Escape close the window without consent or tab access',async t=>{
+  const state=profile();
+  delete state.local.privacyNoticeV1;
+  let closed=0,reads=0;
+  global.window={close:()=>closed++};
+  t.after(()=>{delete global.window});
+  chrome.tabs.get=async()=>{reads++};
+  const first=await firstUse(state);
+  first.els.declinePrivacy.click();
+  assert.equal(closed,1);
+  const next=await firstUse(state);
+  next.els.firstUse.close();
+  assert.equal(closed,2);
+  assert.deepEqual(state.local,{});
+  assert.equal(reads,0);
+});
+
+test('privacy preference errors require consent and allow retry without premature capture',async()=>{
+  const state=profile();
+  const local=chrome.storage.local,{get,set}=local;
+  local.get=async()=>{throw Error('read failure')};
+  local.set=async()=>{throw Error('write failure')};
+  const {els,started}=await firstUse(state);
+  await els.agreePrivacy.click();
+  assert.equal(els.firstUse.open,true);
+  assert.equal(els.privacyError.hidden,false);
+  assert.equal(els.declinePrivacy.disabled,false);
+  assert.equal(document.onpaste,undefined);
+  local.get=get;
+  local.set=set;
+  chrome.tabs.get=async id=>({id,url:'https://example.invalid/'});
+  await els.agreePrivacy.click();
+  await started;
+  assert.equal(els.firstUse.open,false);
+  counts(els,0,0,0,0);
+});

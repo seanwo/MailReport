@@ -11,6 +11,41 @@ import {captureControls} from './capture.mjs';
 import {views} from './views.mjs';
 
 const $ = id => document.getElementById(id);
+// Install no capture, paste, drop, or settings handlers until the user agrees.
+async function requireConsent(){
+  const key='privacyNoticeV1';
+  const saved=await chrome.storage.local.get(key).catch(()=>({}));
+  if(saved[key]===true)return;
+  const dialog=$('firstUse'),agree=$('agreePrivacy');
+  await new Promise(resolve=>{
+    dialog.onclose=()=>window.close();
+    $('declinePrivacy').onclick=()=>dialog.close();
+    agree.onclick=async()=>{
+      agree.disabled=true;
+      $('declinePrivacy').disabled=true;
+      dialog.oncancel=e=>e.preventDefault();
+      try{
+        await chrome.storage.local.set({[key]:true});
+      }catch{
+        $('privacyError').hidden=false;
+        agree.disabled=false;
+        $('declinePrivacy').disabled=false;
+        dialog.oncancel=null;
+        agree.focus();
+        return;
+      }
+      dialog.onclose=null;
+      dialog.close();
+      resolve();
+    };
+    dialog.showModal();
+  });
+  $('capture').focus();
+}
+const tab=Number(location.hash.slice(1));
+history.replaceState(null,'',location.pathname);
+await requireConsent();
+
 const {version,author}=chrome.runtime.getManifest();
 $('footerVersion').textContent=$('aboutVersion').textContent='v'+version;
 $('copyrightName').textContent=author;
@@ -314,6 +349,4 @@ refresh();
 await Promise.all([haus.init(),org.init()]);
 busy=false;
 refresh();
-const tab=Number(location.hash.slice(1));
-history.replaceState(null,'',location.pathname);
 if(tab)void captures.capture(tab);

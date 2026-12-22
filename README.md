@@ -4,7 +4,7 @@
 
 **Report spam. Help stop it at the source.**
 
-SpamBeacon helps you review and report unwanted email received in Gmail and Outlook.com (Hotmail) to Spamhaus, Spam.org, and SpamCop.
+SpamBeacon helps you review and report unwanted email to multiple spam and abuse reporting services from one convenient window.
 
 ## How it works
 
@@ -15,11 +15,13 @@ Capture, paste, or import suspicious emails, review them, and submit reports to 
   <img src="docs/images/settings.screenshot.webp" width="48%" alt="SpamBeacon settings with separate API key controls, checks, and terms for Spamhaus and Spam.org">
 </p>
 
-| Service | What it does |
-| --- | --- |
-| [Spamhaus](#spamhaus) | Helps identify spam campaigns and improve email filtering. |
-| [Spam.org](#spamorg-optional) (optional) | Files trackable abuse complaints for messages you select. |
-| [SpamCop](#spamcop-optional) (optional) | Opens a form for you to review and submit on SpamCop’s website. |
+### Supported reporting services
+
+| Service | Purpose | Reporting method |
+| --- | --- | --- |
+| [Spamhaus](#spamhaus) | Contribute to spam intelligence and filtering | API |
+| [Spam.org](#spamorg-optional) (optional) | File trackable abuse complaints with service providers | API |
+| [SpamCop](#spamcop-optional) (optional) | Help notify network administrators and contribute to spam blocking lists | Manual submission |
 
 ## Install
 
@@ -46,7 +48,7 @@ To get started, you only need a Spamhaus account and API key. Spam.org and SpamC
 - **Spam.org (optional)** — [Create an account](https://spam.org/register), [get your API key](https://www.spam.org/api), and review the [terms](https://spam.org/tos) and [privacy policy](https://www.spam.org/privacy).
 - **SpamCop (optional)** — [Create an account](https://members.spamcop.net/anonsignup.shtml). When signing in, choose how long you want to stay logged in to avoid repeated sign-ins. No API key or setup in SpamBeacon is required.
 
-1. Click the **SpamBeacon toolbar icon** and open **Settings** or click **Review Settings**.
+1. Click the **SpamBeacon toolbar icon**. On first use, review the privacy notice and select **I agree and continue** to enable SpamBeacon. Open **Settings** or click **Review Settings**.
 2. Enter your Spamhaus API key and click **Save & Check Key**.
 3. Accept the terms if you agree.
 4. On a trusted computer, you can select **Remember on this device** to keep the key between browser sessions.
@@ -54,7 +56,15 @@ To get started, you only need a Spamhaus account and API key. Spam.org and SpamC
 
 ## Add messages
 
-Add one or more messages using **Capture**, **Paste source**, or **Import .eml**. Each message must include the complete original headers and body and be no larger than 150 KB. Closing the review window clears the queue.
+Each message must include the complete original headers and body and be no larger than 150 KB. Closing the review window clears the queue.
+
+### Supported email providers
+
+| Method | Compatibility |
+| --- | --- |
+| **Capture** | Gmail and Outlook.com (Hotmail) |
+| **Paste source** | Any email provider or app that lets you copy the complete original message source |
+| **Import .eml** | Any email provider or app that exports the complete original as a UTF-8 .eml file |
 
 ### Capture from webmail
 
@@ -72,7 +82,7 @@ If **Capture** cannot find the message source, use **Paste source** or **Import 
 - **Paste source** — Copy the original source, click **Paste source**, and paste it into the box. You can also press <kbd>⌘</kbd> + <kbd>V</kbd> or <kbd>Ctrl</kbd> + <kbd>V</kbd> directly in the review window.
 - **Import .eml** — Click **Import .eml** → **Choose files** or drag one or more UTF-8 .eml files into the review window.
 
-For instructions specific to Gmail or Outlook.com, click the information icon beside any of these controls and choose **View webmail instructions**.
+For help with your webmail provider, click the information icon beside any of the three controls and choose **View webmail instructions**.
 
 ## Report spam
 
@@ -117,7 +127,7 @@ Read the [Privacy Policy](PRIVACY.md) for details about data access, storage, an
 
 ### Browser permissions
 
-SpamBeacon requests access to all four reporting sites at installation. Spam.org and SpamCop remain optional to use. SpamBeacon requests no ongoing access to Gmail or Outlook.
+SpamBeacon requests access to all four reporting sites at installation. Spam.org and SpamCop remain optional to use. SpamBeacon requests no ongoing access to webmail.
 
 | Permission | Purpose |
 | --- | --- |

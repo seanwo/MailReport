@@ -3,8 +3,7 @@ const base = chrome.runtime.getURL('report.html');
 let pending = Promise.resolve();
 chrome.action.onClicked.addListener(tab => {
   pending = pending.catch(()=>{}).then(async()=>{
-    const origin = tab.url && new URL(tab.url).origin;
-    const id = ['https://mail.google.com','https://outlook.live.com','https://outlook.office.com','https://outlook.office365.com'].includes(origin) ? tab.id : 0;
+    const id=tab.id??0;
     const [win] = (await chrome.runtime.getContexts({})).filter(c=>c.documentUrl?.split('#')[0]===base);
     if(win){
       await chrome.windows.update(win.windowId,{focused:true});
