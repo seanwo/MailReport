@@ -29,7 +29,7 @@ export function captureControls($,acquire,{acquisitionError:showError,acquisitio
       // Toolbar gestures already grant activeTab for this particular tab.
       const id=tabId??await activeSource();
       if(!Number.isInteger(id)){
-        showHint('No source found. Open the original in webmail and click the Mail Report toolbar icon.');
+        showHint('No source found. Open the original in webmail and click the SpamBeacon toolbar icon.');
         return;
       }
       const result=(await chrome.scripting.executeScript({target:{tabId:id},func:visibleSource}))[0]?.result;

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Mail Report</title>
+<title>SpamBeacon</title>
 <link rel="stylesheet" href="style.css">
 <script type="module" src="report.mjs"></script>
 </head>
@@ -21,7 +21,7 @@
 </svg>
 <header>
   <img src="48.png" alt="" width="36" height="36">
-  <div class="identity" id="identity"><strong>Mail Report</strong><small>Spam &amp; Abuse Reporting</small></div>
+  <div class="identity" id="identity"><strong>SpamBeacon</strong><small>Spam &amp; Abuse Reporting</small></div>
   <h2 id="helpTitle" hidden>Webmail instructions</h2>
   <button id="dashToggle" aria-controls="dashMenu" aria-expanded="false">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18M8 16v-5M13 16V6M18 16V9"/></svg>
@@ -95,20 +95,20 @@
   <details>
     <summary><svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg>Gmail</summary>
     <ol>
-      <li><b>Capture</b> — Open the email and select <b>⋮ → Show original</b>. Leave the new tab open and click the Mail Report toolbar icon. If Mail Report already has access to the tab, you can also use <b>Capture</b>.</li>
-      <li><b>Paste source</b> — From the original message view, select <b>Copy to clipboard</b>, then click <b>Paste source</b> in Mail Report and paste into the box.</li>
-      <li><b>Import .eml</b> — Open the email and select <b>⋮ → Download message</b>. Select <b>Import .eml</b> or drag the saved file into Mail Report.</li>
+      <li><b>Capture</b> — Open the email and select <b>⋮ → Show original</b>. Leave the new tab open and click the SpamBeacon toolbar icon. If SpamBeacon already has access to the tab, you can also use <b>Capture</b>.</li>
+      <li><b>Paste source</b> — From the original message view, select <b>Copy to clipboard</b>, then click <b>Paste source</b> in SpamBeacon and paste into the box.</li>
+      <li><b>Import .eml</b> — Open the email and select <b>⋮ → Download message</b>. Select <b>Import .eml</b> or drag the saved file into SpamBeacon.</li>
     </ol>
   </details>
   <details>
     <summary><svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg>Outlook.com (Hotmail)</summary>
     <ol>
-      <li><b>Capture</b> — Open the email and select <b>⋯ → View → View message source</b>. Leave the source visible and click the Mail Report toolbar icon. If Mail Report already has access to the tab, you can also use <b>Capture</b>.</li>
-      <li><b>Paste source</b> — Select and copy the entire message source, then click <b>Paste source</b> in Mail Report and paste into the box.</li>
-      <li><b>Import .eml</b> — Right-click the email and select <b>Download</b>. Select <b>Import .eml</b> or drag the saved file into Mail Report.</li>
+      <li><b>Capture</b> — Open the email and select <b>⋯ → View → View message source</b>. Leave the source visible and click the SpamBeacon toolbar icon. If SpamBeacon already has access to the tab, you can also use <b>Capture</b>.</li>
+      <li><b>Paste source</b> — Select and copy the entire message source, then click <b>Paste source</b> in SpamBeacon and paste into the box.</li>
+      <li><b>Import .eml</b> — Right-click the email and select <b>Download</b>. Select <b>Import .eml</b> or drag the saved file into SpamBeacon.</li>
     </ol>
   </details>
-  <p class="tip"><b>Tip</b> — Leave Mail Report open and repeat your preferred method to add multiple messages before submitting.</p>
+  <p class="tip"><b>Tip</b> — Leave SpamBeacon open and repeat your preferred method to add multiple messages before submitting.</p>
 </section>
 <main id="review">
   <div class="tools">
@@ -179,11 +179,11 @@
     · <span id="footerVersion"></span> · Closing this window clears the queue.
   </footer>
 </main>
-<aside id="infoPanel" role="dialog" aria-label="Mail Report information" hidden>
+<aside id="infoPanel" role="dialog" aria-label="SpamBeacon information" hidden>
   <button class="link" id="dismissInfo" aria-label="Close information">×</button>
   <div id="captureTip" hidden>
     <h3>Capture a message</h3>
-    <p>Open the original message source and click the Mail Report toolbar icon. If Mail Report already has access to the tab, you can also use <b>Capture</b> here.</p>
+    <p>Open the original message source and click the SpamBeacon toolbar icon. If SpamBeacon already has access to the tab, you can also use <b>Capture</b> here.</p>
     <p>Repeat for each message you want to report. Duplicate messages already in the queue are skipped.</p>
   </div>
   <div id="pasteTip" hidden>
@@ -192,12 +192,12 @@
   </div>
   <div id="fileTip" hidden>
     <h3>Import .eml files</h3>
-    <p>Download your emails as .eml files, then select them using <b>Import .eml</b> or drag and drop them into Mail Report.</p>
+    <p>Download your emails as .eml files, then select them using <b>Import .eml</b> or drag and drop them into SpamBeacon.</p>
     <p>Multiple files are supported. Maximum size is 150 KB per message.</p>
   </div>
   <div id="hausTip" hidden>
     <h3>Spamhaus — Improve spam detection</h3>
-    <p>Help identify spam campaigns and improve email filtering worldwide. Spamhaus is Mail Report’s primary reporting service.</p>
+    <p>Help identify spam campaigns and improve email filtering worldwide. Spamhaus is SpamBeacon’s primary reporting service.</p>
   </div>
   <div id="orgTip" hidden>
     <h3>Spam.org — File abuse complaints</h3>
@@ -214,7 +214,7 @@
 <dialog id="about" aria-labelledby="aboutTitle">
   <div class="aboutHeader">
     <img src="48.png" width="43" height="43" alt="">
-    <div><h2 id="aboutTitle">Mail Report</h2><small>Spam &amp; Abuse Reporting</small></div>
+    <div><h2 id="aboutTitle">SpamBeacon</h2><small>Spam &amp; Abuse Reporting</small></div>
     <button id="dismissAbout" aria-label="Close About">×</button>
   </div>
   <div class="aboutBody">
@@ -229,33 +229,33 @@
       <dt>Copyright</dt>
       <dd>© 2026 <a href="https://github.com/seanwo" target="_blank" rel="noopener noreferrer"><span id="copyrightName"></span><svg class="external" aria-hidden="true"><use href="#externalLink"/></svg></a></dd>
       <dt>License</dt>
-      <dd><a href="https://github.com/seanwo/MailReport/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT with Commons Clause v1.0<svg class="external" aria-hidden="true"><use href="#externalLink"/></svg></a></dd>
+      <dd><a href="https://github.com/seanwo/SpamBeacon/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT with Commons Clause v1.0<svg class="external" aria-hidden="true"><use href="#externalLink"/></svg></a></dd>
     </dl>
     <hr>
-    <nav aria-label="Mail Report on GitHub">
-      <a href="https://github.com/seanwo/MailReport" target="_blank" rel="noopener noreferrer">
+    <nav aria-label="SpamBeacon on GitHub">
+      <a href="https://github.com/seanwo/SpamBeacon" target="_blank" rel="noopener noreferrer">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 19c-4 1.5-4-2-6-2.5M15 22v-3.9a3.4 3.4 0 0 0-1-2.6c3.3-.4 6.8-1.6 6.8-7A5.4 5.4 0 0 0 19.3 5a5 5 0 0 0-.1-3s-1.2-.4-4.2 1.5a13 13 0 0 0-6 0C6 1.6 4.8 2 4.8 2a5 5 0 0 0-.1 3 5.4 5.4 0 0 0-1.5 3.5c0 5.4 3.5 6.6 6.8 7a3.4 3.4 0 0 0-1 2.6V22"/></svg>
         GitHub Repository
         <svg class="external" aria-hidden="true"><use href="#externalLink"/></svg>
       </a>
-      <a href="https://github.com/seanwo/MailReport/releases" target="_blank" rel="noopener noreferrer">
+      <a href="https://github.com/seanwo/SpamBeacon/releases" target="_blank" rel="noopener noreferrer">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 1 3 6.7M3 5v7h7M12 7v5l3 2"/></svg>
         Release History
         <svg class="external" aria-hidden="true"><use href="#externalLink"/></svg>
       </a>
-      <a href="https://github.com/seanwo/MailReport/issues" target="_blank" rel="noopener noreferrer">
+      <a href="https://github.com/seanwo/SpamBeacon/issues" target="_blank" rel="noopener noreferrer">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 17h.01"/></svg>
         Report an Issue
         <svg class="external" aria-hidden="true"><use href="#externalLink"/></svg>
       </a>
-      <a href="https://github.com/seanwo/MailReport#privacy--security" target="_blank" rel="noopener noreferrer">
+      <a href="https://github.com/seanwo/SpamBeacon#privacy--security" target="_blank" rel="noopener noreferrer">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v6c0 5 5 8 9 10 4-2 9-5 9-10V6zM8 12l3 3 5-6"/></svg>
         Privacy &amp; Security
         <svg class="external" aria-hidden="true"><use href="#externalLink"/></svg>
       </a>
     </nav>
     <hr>
-    <p>Mail Report is an independent project and is not affiliated with or endorsed by Spamhaus, Spam.org, or SpamCop.</p>
+    <p>SpamBeacon is an independent project and is not affiliated with or endorsed by Spamhaus, Spam.org, or SpamCop.</p>
     <div class="row"><button id="closeAbout" class="primary" autofocus>Close</button></div>
   </div>
 </dialog>

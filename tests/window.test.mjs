@@ -2,6 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {html,manifest,source,profile,launch,ready,find,badge,subject,counts,checkbox,original} from './helpers/window.mjs';
 
+test('toolbar, window, and About use the same SpamBeacon identity',()=>{
+  assert.equal(manifest.name,'SpamBeacon');
+  assert.equal(manifest.action.default_title,manifest.name+' — Open or capture a message');
+  assert.ok(html.includes(`<title>${manifest.name}</title>`));
+  assert.ok(html.includes(`<strong>${manifest.name}</strong><small>Spam &amp; Abuse Reporting</small>`));
+  assert.ok(html.includes(`<h2 id="aboutTitle">${manifest.name}</h2>`));
+});
+
 test('dashboard stays in the header and both guides follow the acquisition order',()=>{
   const dashboard=html.match(/<header>[\s\S]*?<a id="dashboard"[^>]*>/)[0];
   assert.match(dashboard,/href="https:\/\/submit.spamhaus.org\/dashboard\/"/);
@@ -157,7 +165,7 @@ test('footer and About show the installed version even for unpublished builds',a
   assert.ok(footer.includes('Closing this window clears the queue.'));
   assert.doesNotMatch(footer,/<a\b/);
   const about=html.match(/<dialog id="about"[\s\S]*?<\/dialog>/)[0];
-  const repo='https://github.com/seanwo/MailReport';
+  const repo='https://github.com/seanwo/SpamBeacon';
   assert.deepEqual([...about.matchAll(/<a href="([^"]+)"/g)].map(m=>m[1]),[
     'https://github.com/seanwo',repo+'/blob/main/LICENSE',repo,
     repo+'/releases',repo+'/issues',repo+'#privacy--security'
