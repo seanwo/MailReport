@@ -113,6 +113,127 @@ function browser(){
   }
   return {api,tabs,opened,accessChecks,calls,focus,card,complete};
 }
+// Exercise the imported function and controller together. The isolated VM
+// tests above separately verify that injection needs no module bindings.
+function controllerPage(t){
+  const fixture=page();
+  const globals=['location','document','getComputedStyle'];
+  for(const name of globals){
+    const saved=Object.getOwnPropertyDescriptor(global,name);
+    t.after(()=>{
+      if(saved)Object.defineProperty(global,name,saved);
+      else delete global[name];
+    });
+    global[name]=fixture.context[name];
+  }
+  return fixture;
+}
+
+test('the controller sends no source during login and fills once after a verified redirect',async t=>{
+  const {context,box}=controllerPage(t);
+  const b=browser(),c=b.card(),writes=[];
+  const signedIn={...context.document};
+  context.document.querySelectorAll=()=>[];
+  context.document.querySelector=q=>q.includes('loginform');
+  b.api.scripting.executeScript=async({func,args=[]})=>{
+    if(args.length)writes.push(args[0]);
+    return [{frameId:0,documentId:'current',result:func(...args)}];
+  };
+  await c.open();
+  assert.equal(c.view.phase,'login');
+  assert.deepEqual(writes,[]);
+  Object.assign(context.document,signedIn);
+  await b.complete(1,'ready');
+  assert.equal(c.view.phase,'filled');
+  assert.equal(box.value,original.replaceAll('\r\n','\n'));
+  await b.complete(1,'ready');
+  assert.deepEqual(writes,[original]);
+  c.dispose();
+});
+
+test('the tab controller revalidates the form between probe and fill',async t=>{
+  const {form,box}=controllerPage(t);
+  for(const [change,phase] of [
+    [()=>{form.attrs.action='https://example.invalid/sc'},'failed'],
+    [()=>{form.attrs.method='get'},'failed'],
+    [()=>{delete form.attrs.action},'failed'],
+    [()=>{form.split=true},'split'],
+    [()=>{box.getClientRects=()=>[]},'failed'],
+    [()=>{box.readOnly=true},'failed'],
+    [()=>{box.disabled=true},'failed'],
+    [()=>{box.name='headers'},'failed'],
+    [()=>{box.value='Other draft'},'occupied'],
+    [()=>{box.maxLength=10},'large'],
+    [()=>{},'filled']
+  ]){
+    const b=browser(),c=b.card();
+    Object.assign(form.attrs,{action:home+'sc',method:'post'});
+    form.split=false;
+    Object.assign(box,{name:'spam',value:'',maxLength:-1,readOnly:false,disabled:false,getClientRects:()=>[{}]});
+    const results=[];
+    b.api.scripting.executeScript=async({func,args=[]})=>{
+      if(args.length)change();
+      const result=func(...args);
+      results.push(result);
+      return [{frameId:0,documentId:'same',result}];
+    };
+    await c.open();
+    assert.equal(results[0],'ready');
+    assert.equal(results.length,2);
+    assert.equal(c.view.phase,phase);
+    assert.equal(box.value,phase==='occupied'?'Other draft':phase==='filled'?original.replaceAll('\r\n','\n'):'');
+    c.dispose();
+  }
+});
+
+test('SpamCop opens a regular window when the last window is private or unavailable',async()=>{
+  for(const privateWindow of [true,false]){
+    const b=browser(),c=b.card(),created=[],queries=[];
+    const tab={id:1,windowId:9,status:'complete',url:home,result:'ready'};
+    b.api.windows.getLastFocused=async()=>{
+      if(privateWindow)return {type:'normal',id:4,incognito:true};
+      throw Error('No window');
+    };
+    b.api.windows.create=async options=>{
+      created.push(options);
+      b.opened.push(tab);
+      return privateWindow?{id:9,tabs:[tab]}:{id:9};
+    };
+    b.tabs.query=async options=>{queries.push(options);return [tab]};
+    await c.open();
+    assert.deepEqual(created,[{url:home,type:'normal',focused:true}]);
+    assert.deepEqual(queries,privateWindow?[]:[{windowId:9,active:true}]);
+    assert.equal(c.view.phase,'filled');
+    assert.deepEqual(b.calls.map(call=>call.args),[undefined,[original]]);
+    c.dispose();
+  }
+});
+
+test('SpamCop isolates opening, probing and focus errors without refilling a prepared form',async()=>{
+  const b=browser(),c=b.card();
+  const fail=async()=>{throw Error('Private browser details')};
+  const {create,update}=b.tabs;
+  const execute=b.api.scripting.executeScript;
+  b.tabs.create=fail;
+  await c.open();
+  assert.equal(c.view.message,'Unable to open SpamCop');
+  assert.equal(b.calls.length,0);
+  b.tabs.create=create;
+  b.api.scripting.executeScript=fail;
+  await c.open();
+  assert.equal(c.view.message,'SpamCop form unavailable');
+  b.api.scripting.executeScript=execute;
+  await c.open();
+  assert.equal(c.view.phase,'filled');
+  b.tabs.update=fail;
+  await c.open();
+  assert.equal(c.view.message,'Unable to switch to the SpamCop tab');
+  b.tabs.update=update;
+  await c.open();
+  assert.equal(b.opened.length,1);
+  assert.deepEqual(b.calls.map(call=>call.args),[undefined,[original]]);
+});
+
 test('only reporting hosts are required, restricted SpamCop access blocks opening until restored',async()=>{
   const b=browser(),c=b.card();
   const manifest=JSON.parse(fs.readFileSync(new URL('../extension/manifest.json',import.meta.url)));
@@ -177,6 +298,54 @@ test('occupied and unknown forms require explicit retry on the existing tab',asy
   assert.equal(b.opened.length,1);
   assert.equal(c.view.phase,'filled');
 });
+test('removing a card while site access is being checked prevents opening a tab',async()=>{
+  const b=browser(),c=b.card(),access=Promise.withResolvers();
+  b.api.permissions.contains=()=>access.promise;
+  const opening=c.open();
+  c.dispose();
+  access.resolve(true);
+  await opening;
+  assert.deepEqual(b.opened,[]);
+  assert.deepEqual(b.calls,[]);
+  assert.equal(b.tabs.onUpdated.listeners.size,0);
+});
+
+test('pending navigation prevents probing and an unrelated destination detaches the tab',async()=>{
+  const b=browser(),c=b.card();
+  const create=b.tabs.create;
+  b.tabs.create=async opts=>Object.assign(await create(opts),{pendingUrl:'https://example.invalid/'});
+  await c.open();
+  assert.deepEqual(b.calls,[]);
+  const [tab]=b.opened;
+  delete tab.pendingUrl;
+  tab.url='https://example.invalid/';
+  await c.open();
+  assert.equal(c.view.label,'Prepare SpamCop');
+  assert.deepEqual(b.focus,[]);
+  assert.deepEqual(b.calls,[]);
+  assert.equal(b.tabs.onUpdated.listeners.size,0);
+  assert.equal(b.tabs.onRemoved.listeners.size,0);
+});
+
+test('closing a tab during a write prevents a late result from marking the card ready',async()=>{
+  const b=browser(),c=b.card(),write=Promise.withResolvers();
+  const started=Promise.withResolvers();
+  const execute=b.api.scripting.executeScript;
+  b.api.scripting.executeScript=options=>{
+    if(!options.args)return execute(options);
+    started.resolve(options.args);
+    return write.promise;
+  };
+  const opening=c.open();
+  assert.deepEqual(await started.promise,[original]);
+  b.tabs.onRemoved.emit(1);
+  write.resolve([{result:'filled',frameId:0,documentId:'doc1'}]);
+  await opening;
+  assert.equal(c.view.phase,'idle');
+  assert.equal(c.view.hasTab,false);
+  assert.equal(b.tabs.onUpdated.listeners.size,0);
+});
+
 test('remove, close or navigation while probing cancels the pending write',async()=>{
   for(const action of ['dispose','close','navigate']){
     const b=browser(),c=b.card();

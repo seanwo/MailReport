@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {source,launch,ready,find,badge,subject,counts,orgLine,checkbox,assertOrgOutcome,original,addOrg,enableOrg} from './helpers/window.mjs';
+import {source,launch,ready,find,badge,subject,removeButton,counts,orgControls,checkbox,assertOrgOutcome,original,addOrg,enableOrg} from './helpers/window.mjs';
 
 // Keep the asynchronous boundary. Dedicated pacing tests check the actual delays.
 function skipBatchWait(t){
@@ -8,6 +8,34 @@ function skipBatchWait(t){
   t.mock.method(global,'setTimeout',(fn,ms,...args)=>
     ms===1000?setImmediate(fn,...args):schedule(fn,ms,...args));
 }
+
+test('queue counters focus the first matching card with its subject and overall status',async t=>{
+  skipBatchWait(t);
+  const ctx=await ready(),{els}=ctx;
+  await enableOrg(ctx);
+  ctx.add('Accepted');
+  const accepted=els.list.children[0];
+  const failed=addOrg(ctx,'Second step');
+  els.jumpfailed.focus();
+  els.jumpfailed.click();
+  assert.equal(document.activeElement,els.jumpfailed);
+  ctx.orgAnswers.push(400);
+  await ctx.send();
+  ctx.add('Older');ctx.add('Newest');
+  const newest=els.list.children[0];
+  for(const [button,card,label] of [
+    [els.jumppending,newest,'Newest, pending'],
+    [els.jumpsubmitted,accepted,'Accepted, submitted'],
+    [els.jumpfailed,failed,'Second step, failed']
+  ]){
+    button.focus();
+    button.click();
+    assert.equal(document.activeElement===card,true);
+    assert.equal(card.tabIndex,-1);
+    assert.equal(card.attributes['aria-label'],label);
+    assert.equal(card.scrollOptions.block,'nearest');
+  }
+});
 
 test('only a fully successful summary expires and refresh cannot revive it',async t=>{
   const ctx=await ready(),{els}=ctx;
@@ -20,10 +48,10 @@ test('only a fully successful summary expires and refresh cannot revive it',asyn
   await ctx.send();
   t.mock.timers.tick(4999);
   assert.equal(els.notice.textContent,'All reports submitted.');
-  els.keyToggle.onclick();els.done.onclick();
+  els.keyToggle.click();els.done.click();
   t.mock.timers.tick(1);
   assert.equal(els.notice.textContent,'');
-  els.keyToggle.onclick();els.done.onclick();
+  els.keyToggle.click();els.done.click();
   assert.equal(els.notice.textContent,'');
   counts(els,1,0,1,0);
   assert.equal(els.send.textContent,'All Reports Submitted');
@@ -47,20 +75,20 @@ test('an interrupted batch keeps its dashboard warning through later acquisition
 
 test('terms start unchecked and cancelling confirmation makes no requests',async()=>{
   const ctx=await launch(), {els}=ctx;
-  els.keyToggle.onclick();
+  els.keyToggle.click();
   await ctx.save();
-  els.done.onclick();
+  els.done.click();
   ctx.add('First');
   assert.equal(els.send.disabled,false);
   assert.equal(els.send.textContent,'Review Settings');
   assert.equal(els.reviewTerms.hidden,true);
-  await els.send.onclick();
+  await els.send.click();
   assert.equal(ctx.checks,1);
   assert.equal(els.confirm.open,undefined);
   assert.equal(document.activeElement,els.ok);
   assert.equal(els.settings.hidden,false);
   await ctx.accept();
-  els.done.onclick();
+  els.done.click();
   assert.equal(els.send.disabled,false);
   await ctx.send(false);
   assert.equal(ctx.checks,1);
@@ -90,11 +118,11 @@ test('newest first, duplicate protection and prior submissions never sent again'
   assert.equal(els.notice.textContent,'All reports submitted.');
   assert.equal(badge(els.list.children[1]),'Spamhaus · Submitted');
   assert.equal(els.send.disabled,true);
-  els.list.children[0].children[0].children[1].onclick();
+  removeButton(els.list.children[0]).click();
   counts(els,1,0,1,0);
-  els.clear.onclick();
+  els.clear.click();
   assert.equal(els.clearDialog.open,true);
-  els.clearConfirm.onclick();
+  els.clearConfirm.click();
   counts(els,0,0,0,0);assert.equal(els.ok.checked,true);
 });
 
@@ -117,6 +145,33 @@ test('Spamhaus rate limits pause remaining sends and retries skip successes',asy
   counts(els,3,0,3,0);
 });
 
+test('Remove cannot take focus or change the queue during delivery and works again afterward',async t=>{
+  const ctx=await ready(),{els}=ctx;
+  ctx.add('In flight');
+  const remove=removeButton(els.list.children[0]);
+  const started=Promise.withResolvers(),response=Promise.withResolvers();
+  const fetch=global.fetch;
+  t.mock.method(global,'fetch',(url,opts)=>{
+    if(opts.method!=='POST')return fetch(url,opts);
+    started.resolve();
+    return response.promise;
+  });
+  const sending=ctx.send();
+  await started.promise;
+  assert.equal(els.progress.hidden,false);
+  assert.equal(remove.disabled,true);
+  els.jumppending.focus();
+  remove.focus();
+  remove.click();
+  assert.equal(document.activeElement,els.jumppending);
+  counts(els,1,1,0,0);
+  response.resolve(Response.json({id:'receipt'}));
+  await sending;
+  assert.equal(remove.disabled,false);
+  remove.click();
+  counts(els,0,0,0,0);
+});
+
 test('confirmed batches show progress in submission order and reset on completion',async t=>{
   skipBatchWait(t);
   const ctx=await ready(),{els}=ctx;
@@ -131,13 +186,35 @@ test('confirmed batches show progress in submission order and reset on completio
   };
   await ctx.send();
   assert.deepEqual(progress,[
-    [false,1,2,true,'Submitting…','Submitting 1 of 2 messages… 50% · Keep this window open.'],
-    [false,2,2,true,'Submitting…','Submitting 2 of 2 messages… 100% · Keep this window open.']
+    [false,0,2,true,'Submitting…','Submitting 1 of 2 messages… 0% · Keep this window open.'],
+    [false,1,2,true,'Submitting…','Submitting 2 of 2 messages… 50% · Keep this window open.']
   ]);
+  assert.equal(els.progress.value,2);
   assert.equal(els.progressText.textContent,'');
   assert.equal(els.progress.hidden,true);
   assert.deepEqual(ctx.posts,['First in line','Second in line'].map(source));
   counts(els,2,0,2,0);
+});
+
+test('a single message stays at zero through both requests and finishes even on rejection',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  await enableOrg(ctx);
+  addOrg(ctx,'Both destinations');
+  ctx.orgAnswers.push(400);
+  const mock=global.fetch,progress=[];
+  global.fetch=async(url,opts)=>{
+    progress.push([els.progress.hidden,els.progress.value,els.progressText.textContent]);
+    return mock(url,opts);
+  };
+  await ctx.send();
+  assert.deepEqual(progress,[
+    [true,'','Checking Spamhaus categories…'],
+    [false,0,'Submitting 1 of 1 message… 0% · Keep this window open.'],
+    [false,0,'Submitting 1 of 1 message… 0% · Keep this window open.']
+  ]);
+  assert.equal(els.progress.value,1);
+  assert.equal(els.progress.hidden,true);
+  counts(els,1,0,0,1);
 });
 
 test('Spam.org is optional, default off, disabled and unchecked without a key or acceptance',async()=>{
@@ -146,15 +223,15 @@ test('Spam.org is optional, default off, disabled and unchecked without a key or
   const card=els.list.children[0],box=checkbox(card);
   assert.equal(box.disabled,true);
   assert.equal(box.checked,false);
-  assert.equal(orgLine(card).children[2].hidden,false);
-  orgLine(card).children[2].onclick();
+  assert.equal(orgControls(card).config.hidden,false);
+  orgControls(card).config.click();
   assert.equal(document.activeElement,els.orgKey);
   els.orgKey.value='org-only';
   els.orgKey.oninput();
   assert.equal(els.orgCheck.hidden,true);
   assert.equal(els.orgSave.disabled,false);
   assert.equal(ctx.state.session.spamorgApiKey,undefined);
-  await els.orgSave.onclick();
+  await els.orgSave.click();
   assert.deepEqual(ctx.orgChecks,[{body:'',auth:'Bearer org-only'}]);
   assert.equal(els.orgLookup.className,'ok');
   assert.deepEqual(ctx.permissions,[]);
@@ -172,7 +249,7 @@ test('Spam.org is optional, default off, disabled and unchecked without a key or
   els.orgOk.checked=true;await els.orgOk.onchange();
   assert.equal(box.checked,false);
   box.checked=true;box.onchange();
-  await els.orgForget.onclick();
+  await els.orgForget.click();
   assert.equal(box.disabled,true);
   assert.equal(box.checked,false);
   assert.deepEqual(ctx.state.session,{apiKey:'demo'});
@@ -182,6 +259,86 @@ test('Spam.org is optional, default off, disabled and unchecked without a key or
   await enableOrg(ctx);
   assert.equal(box.disabled,true);
   assert.equal(box.checked,false);
+});
+
+test('mixed delivery uses each service key only at its own endpoint and cancellation sends nothing',async t=>{
+  const ctx=await ready();
+  const requests=t.mock.method(global,'fetch');
+  await enableOrg(ctx);
+  addOrg(ctx,'Mixed');
+  const org='https://api.spam.org/v1/report';
+  const haus='https://submit.spamhaus.org/portal/api/v1/';
+  const destinations=()=>requests.mock.calls.map(({arguments:[url,opts]})=>[url,opts.headers.Authorization]);
+  await ctx.send(false);
+  assert.deepEqual(destinations(),[[org,'Bearer org-only']]);
+  await ctx.send();
+  assert.deepEqual(destinations(),[
+    [org,'Bearer org-only'],
+    [haus+'lookup/threats-types','Bearer demo'],
+    [haus+'submissions/add/email','Bearer demo'],
+    [org,'Bearer org-only']
+  ]);
+  assert.deepEqual(ctx.posts,[original('Mixed')]);
+  assert.deepEqual(ctx.orgPosts,[{body:original('Mixed'),auth:'Bearer org-only'}]);
+});
+
+test('losing Spam.org access or either session key during confirmation blocks all requests',async t=>{
+  for(const loss of ['access','apiKey','spamorgApiKey']){
+    const ctx=await ready(),{els}=ctx;
+    await enableOrg(ctx);
+    addOrg(ctx,'Check again');
+    const requests=t.mock.method(global,'fetch');
+    const pending=els.send.click();
+    assert.equal(els.confirm.open,true);
+    if(loss==='access')ctx.refuse=true;
+    else delete ctx.state.session[loss];
+    els.confirmSend.click();
+    await pending;
+    assert.equal(requests.mock.callCount(),0,loss);
+    assert.deepEqual(ctx.permissions,[]);
+    assert.match(els.notice.textContent,/No email sent/);
+    counts(els,1,1,0,0);
+    requests.mock.restore();
+  }
+});
+
+test('an aborted credential read after confirmation sends nothing and requires a new confirmation',async t=>{
+  const ctx=await ready(),{els}=ctx;
+  ctx.add('Keep queued');
+  const requests=t.mock.method(global,'fetch');
+  ctx.state.abortRead=true;
+  await ctx.send();
+  assert.equal(els.notice.textContent,'Could not prepare submission. No email sent.');
+  assert.equal(els.send.disabled,false);
+  counts(els,1,1,0,0);
+  ctx.state.abortRead=false;
+  await ctx.send(false);
+  assert.equal(requests.mock.callCount(),0);
+  await ctx.send();
+  assert.deepEqual(ctx.posts,[source('Keep queued')]);
+});
+
+test('a denied Spam.org recheck directs users to Check API and allows explicit recovery',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  await enableOrg(ctx);
+  const card=addOrg(ctx,'Lost access');
+  els.keyToggle.click();
+  ctx.refuse=true;
+  await els.orgCheck.click();
+  els.done.click();
+  assert.equal(ctx.orgChecks.length,1);
+  assert.equal(checkbox(card).disabled,true);
+  assert.equal(checkbox(card).checked,false);
+  const {config}=orgControls(card);
+  assert.equal(config.hidden,false);
+  config.click();
+  assert.equal(document.activeElement,els.orgCheck);
+  ctx.refuse=false;
+  await els.orgCheck.click();
+  assert.equal(ctx.orgChecks.length,2);
+  assert.equal(checkbox(card).disabled,false);
+  assert.equal(checkbox(card).checked,false);
+  assert.deepEqual(ctx.orgPosts,[]);
 });
 
 test('restricted site access blocks only Spam.org without requesting permissions or sending credentials',async()=>{
@@ -222,8 +379,8 @@ test('Spamhaus failure gates Spam.org, 208 permits the selected second step, ret
   await ctx.send();
   counts(els,1,0,0,1);
   assert.equal(ctx.orgPosts.length,0);
-  assert.equal(orgLine(card).children[1].textContent,'Waiting for Spamhaus');
-  assert.equal(orgLine(card).children[0].children[0].hidden,false);
+  assert.equal(orgControls(card).hint.textContent,'Waiting for Spamhaus');
+  assert.equal(orgControls(card).choice.hidden,false);
   assert.equal(checkbox(card).disabled,false);
   ctx.orgAnswers.push(400);
   await ctx.send();
@@ -253,7 +410,7 @@ test('Spamhaus acceptance replaces an unselected choice with a status and keeps 
   box.checked=false;box.onchange();
   await ctx.send();
   assertOrgOutcome(card,'Not selected');
-  find(card,c=>c.attributes['aria-label']==='Why use Spam.org?').onclick();
+  find(card,c=>c.attributes['aria-label']==='Why use Spam.org?').click();
   assert.equal(els.orgTip.hidden,false);
   assert.deepEqual(ctx.orgPosts,[]);
 });
@@ -265,15 +422,15 @@ test('restoring a paused report requires confirmation and only retries Spam.org'
   ctx.orgAnswers.push(429);
   await ctx.send();
   assertOrgOutcome(card,'Failed');
-  els.keyToggle.onclick();
-  await els.orgForget.onclick();
-  els.done.onclick();
+  els.keyToggle.click();
+  await els.orgForget.click();
+  els.done.click();
   assertOrgOutcome(card,'Paused');
   assert.equal(els.send.textContent,'Review Settings');
-  els.send.onclick();
+  els.send.click();
   els.orgKey.value='restored';els.orgKey.oninput();
-  await els.orgSave.onclick();
-  els.done.onclick();
+  await els.orgSave.click();
+  els.done.click();
   assertOrgOutcome(card,'Failed');
   assert.equal(els.send.textContent,'Submit Reports');
   assert.equal(ctx.orgPosts.length,1);
@@ -310,14 +467,14 @@ test('paused retries survive key removal, new reports, restoring access and a mi
   const first=addOrg(ctx,'First');
   ctx.orgAnswers.push(429);
   await ctx.send();
-  await els.orgForget.onclick();
+  await els.orgForget.click();
   assertOrgOutcome(first,'Paused');
   assert.equal(els.send.textContent,'Review Settings');
   assert.equal(els.send.disabled,false);
-  els.send.onclick();
+  els.send.click();
   assert.equal(els.settings.hidden,false);
   assert.equal(document.activeElement,els.orgKey);
-  els.done.onclick();
+  els.done.click();
   ctx.add('Second');
   assert.equal(els.send.textContent,'Submit Reports');
   assert.equal(els.reviewTerms.hidden,false);
@@ -344,7 +501,7 @@ test('new arrivals during confirmation and sending stay out of that batch',async
   const ctx=await ready(),{els}=ctx;
   await enableOrg(ctx);
   addOrg(ctx,'Original');
-  const pending=els.send.onclick();
+  const pending=els.send.click();
   assert.equal(els.confirmTitle.textContent,'Submit reports?');
   assert.equal(els.confirmSend.textContent,'Confirm Submission');
   assert.equal(els.send.textContent,'Submit Reports');
@@ -355,7 +512,7 @@ test('new arrivals during confirmation and sending stay out of that batch',async
     if(url.endsWith('/add/email'))await ctx.capture({raw:original('During send')});
     return mock(url,opts);
   };
-  els.confirmSend.onclick();
+  els.confirmSend.click();
   await pending;
   counts(els,3,2,1,0);
   assert.equal(els.notice.textContent,'1 submitted · 2 pending');
@@ -409,7 +566,7 @@ test('one bad original waits while an unrelated message completes both steps',as
   const rejected=addOrg(ctx,'Bad');
   ctx.answers.push(400);
   await ctx.send();
-  assert.equal(orgLine(rejected).children[1].textContent,'Waiting for Spamhaus');
+  assert.equal(orgControls(rejected).hint.textContent,'Waiting for Spamhaus');
   assert.equal(els.notice.textContent,'1 submitted · 1 failed');
   assert.deepEqual(ctx.orgPosts.map(p=>p.body),[original('Good')]);
   counts(els,2,0,1,1);

@@ -77,6 +77,11 @@ function dispose(row){
   row.spamCop.dispose();
 }
 
+function focusCard(row){
+  row.card.focus({preventScroll:true});
+  row.card.scrollIntoView({block:'nearest'});
+}
+
 function onRemove(row){
   const index=rows.indexOf(row);
   if(busy||index<0)return;
@@ -85,6 +90,9 @@ function onRemove(row){
   row.card.remove();
   notice('');
   refresh([]);
+  const target=rows[index]??rows[index-1];
+  if(target)focusCard(target);
+  else ($('capture').disabled?$('pasteToggle'):$('capture')).focus();
 }
 function onChoose(row,checked){
   if(!busy&&canUseOrg()&&row.bytes>=orgMinimum&&row.haus!=='submitted'){
@@ -161,7 +169,7 @@ document.onpaste = e => {
 for(const state of ['pending','submitted','failed']){
   $('jump'+state).onclick=()=>{
     const row=rows.find(item=>messageStatus(item)===state);
-    row?.card.scrollIntoView({block:'nearest'});
+    if(row)focusCard(row);
   };
 }
 let clearCount=0;
@@ -247,12 +255,14 @@ function confirmBatch(batch){
 }
 
 function progress(processed,count){
-  if(!processed){
+  if(processed===undefined){
     $('progressText').textContent='Checking Spamhaus categories…';
     return;
   }
-  const percent=Math.round(100*processed/count);
-  $('progressText').textContent='Submitting '+processed+' of '+plural(count,'message')+'… '+percent+'% · Keep this window open.';
+  const done=processed===count;
+  const percent=done?100:Math.min(99,Math.round(100*processed/count));
+  $('progressText').textContent=done?'Processing complete. 100%':
+    'Submitting '+(processed+1)+' of '+plural(count,'message')+'… '+percent+'% · Keep this window open.';
   $('progress').max=count;
   $('progress').value=processed;
   $('progress').hidden=false;

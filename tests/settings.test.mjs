@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {html,manifest,source,profile,launch,ready,counts,checkbox,addOrg,enableOrg} from './helpers/window.mjs';
+import {html,manifest,source,profile,launch,ready,find,counts,checkbox,addOrg,enableOrg} from './helpers/window.mjs';
 
 test('key success notices expire independently and cannot erase a later error',async t=>{
   const ctx=await launch(),{els}=ctx;
   t.mock.timers.enable({apis:['setTimeout']});
-  els.keyToggle.onclick();
+  els.keyToggle.click();
   await ctx.save();
   t.mock.timers.tick(1000);
   await enableOrg(ctx);
@@ -17,10 +17,10 @@ test('key success notices expire independently and cannot erase a later error',a
   assert.match(els.orgLookup.textContent,/appears valid/);
   t.mock.timers.tick(1000);
   assert.equal(els.orgLookup.textContent,'');
-  await els.check.onclick();
+  await els.check.click();
   ctx.denied=true;
-  await els.check.onclick();
-  await els.orgForget.onclick();
+  await els.check.click();
+  await els.orgForget.click();
   t.mock.timers.tick(2999);
   assert.equal(els.orgKeyInfo.textContent,'API key removed from this browser profile.');
   assert.equal(els.orgKey.placeholder,'Paste your API key');
@@ -32,23 +32,24 @@ test('key success notices expire independently and cannot erase a later error',a
 
 test('dismiss key confirmations independently without changing settings or hiding errors',async()=>{
   const ctx=await launch(),{els}=ctx;
-  els.keyToggle.onclick();
+  els.keyToggle.click();
   await ctx.save();
   await enableOrg(ctx);
   assert.equal(els.dismissKey.hidden,false);
-  assert.equal(els.lookup.children[0].children[0].attributes.href,'#statusCheck');
-  els.dismissKey.onclick();
+  const icon=()=>find(els.lookup,el=>el.tag==='use').attributes.href;
+  assert.equal(icon(),'#statusCheck');
+  els.dismissKey.click();
   assert.equal(els.lookup.textContent,'');
   assert.equal(els.dismissKey.hidden,true);
   assert.equal(els.keyText.textContent,'Saved for this session');
   assert.match(els.orgLookup.textContent,/appears valid/);
   ctx.denied=true;
-  await els.check.onclick();
+  await els.check.click();
   assert.equal(els.dismissKey.hidden,true);
-  assert.equal(els.lookup.children[0].children[0].attributes.href,'#statusAlert');
-  await els.orgForget.onclick();
+  assert.equal(icon(),'#statusAlert');
+  await els.orgForget.click();
   assert.equal(els.orgDismissKey.hidden,false);
-  els.orgDismissKey.onclick();
+  els.orgDismissKey.click();
   assert.equal(els.orgKeyInfo.textContent,'');
   assert.equal(els.orgDismissKey.hidden,true);
   assert.match(els.lookup.textContent,/denied/);
@@ -56,7 +57,7 @@ test('dismiss key confirmations independently without changing settings or hidin
 
 test('session, saved key, check and removal remain independent of terms and queue',async()=>{
   const ctx=await launch(), {els,state}=ctx;
-  els.keyToggle.onclick();
+  els.keyToggle.click();
   assert.equal(els.settings.hidden,false);
   await ctx.save();
   assert.equal(els.keyText.textContent,'Saved for this session');
@@ -67,7 +68,7 @@ test('session, saved key, check and removal remain independent of terms and queu
   assert.equal(els.key.value,'');
   assert.deepEqual(state.session,{});
   await ctx.accept();
-  els.done.onclick();
+  els.done.click();
   ctx.add('Private message');
   const next=await launch(state), n=next.els;
   assert.equal(n.keyText.textContent,'Saved on this device');
@@ -77,13 +78,13 @@ test('session, saved key, check and removal remain independent of terms and queu
   assert.equal(n.send.disabled,true);
   assert.equal(n.ok.checked,true);
   counts(n,0,0,0,0);
-  n.keyToggle.onclick();
+  n.keyToggle.click();
   assert.equal(n.settings.hidden,false);
-  await n.check.onclick();
+  await n.check.click();
   assert.equal(next.checks,1);assert.equal(next.posts.length,0);
   assert.equal(n.lookup.textContent,'Connected to Spamhaus');
   assert.equal(n.lookup.className,'ok');
-  await n.forget.onclick();
+  await n.forget.click();
   assert.deepEqual(state.session,{});assert.equal(state.record,undefined);
   assert.deepEqual(state.local,{spamhausTermsAccepted:true});
   assert.equal(n.ok.checked,true);
@@ -96,7 +97,7 @@ test('preference read errors do not grant acceptance and write errors are visibl
   chrome.storage.local.get=async()=>{throw Error('read failure')};
   chrome.storage.local.set=async()=>{throw Error('write failure')};
   const ctx=await launch(state);
-  ctx.els.keyToggle.onclick();
+  ctx.els.keyToggle.click();
   assert.equal(ctx.els.ok.checked,false);
   await ctx.accept();
   assert.match(ctx.els.termsInfo.textContent,/only applies to this window/);
@@ -115,7 +116,7 @@ test('saved optional key, permissions and terms restore independently without re
   assert.equal(reopened.els.orgKey.placeholder,'Paste a new API key to replace the current key');
   assert.equal(reopened.els.orgRemember.checked,true);
   addOrg(reopened,'Another');
-  await reopened.els.forget.onclick();
+  await reopened.els.forget.click();
   assert.equal(checkbox(reopened.els.list.children[0]).checked,false);
   assert.equal(reopened.els.send.textContent,'Review Settings');
   assert.equal(reopened.els.send.disabled,false);
@@ -126,17 +127,21 @@ test('controls have unique IDs, valid references and safe external links',()=>{
   const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
   assert.equal(new Set(ids).size,ids.length);
   for(const icon of ['statusCheck','statusAlert','information','statusClose']){
-    assert.ok(html.includes('<symbol id="'+icon+'"'));
+    assert.match(html,new RegExp('<symbol\\s+[^>]*\\bid="'+icon+'"'));
   }
   for(const id of ['dismissNotice','dismissKey','orgDismissKey']){
-    assert.match(html,new RegExp('<button id="'+id+'"[^>]*aria-label="Dismiss [^"]+"[^>]*><svg aria-hidden="true"><use href="#statusClose"'));
+    const button=html.match(new RegExp('<button\\s+[^>]*\\bid="'+id+'"[^>]*>.*?</button>','s'))[0];
+    assert.match(button,/^<button\b[^>]*aria-label="Dismiss [^"]+"/);
+    assert.match(button,/<svg\b[^>]*aria-hidden="true"[^>]*>\s*<use\b[^>]*href="#statusClose"/);
   }
-  for(const [,ref] of html.matchAll(/(?:for|aria-controls|aria-labelledby|aria-describedby)="([^"]+)"/g)){
-    assert.ok(ids.includes(ref),ref);
+  for(const [,refs] of html.matchAll(/\s(?:for|aria-controls|aria-labelledby|aria-describedby)="([^"]+)"/g)){
+    for(const ref of refs.split(/\s+/))assert.ok(ids.includes(ref),ref);
   }
   for(const [,tag] of html.matchAll(/(<a\s+[^>]*>)/g)){
     assert.match(tag,/href="https:\/\//);
-    assert.match(tag,/target="_blank" rel="noopener noreferrer"/);
+    assert.match(tag,/\starget="_blank"/);
+    const rel=tag.match(/\srel="([^"]+)"/)[1].split(/\s+/);
+    assert.ok(rel.includes('noopener')&&rel.includes('noreferrer'),tag);
   }
   assert.ok(html.includes('https://www.spam.org/complaints?f=mine'));
   const settings=html.split('id="settings"')[1].split('</section>')[0];
@@ -149,9 +154,60 @@ test('controls have unique IDs, valid references and safe external links',()=>{
   assert.match(manifest.content_security_policy.extension_pages,/connect-src https:\/\/submit.spamhaus.org https:\/\/api.spam.org;/);
 });
 
+test('malformed drafts for either service stay local and leave the active keys unchanged',async t=>{
+  const ctx=await ready(),{els,state}=ctx;
+  els.keyToggle.click();
+  await enableOrg(ctx);
+  const requests=t.mock.method(global,'fetch');
+  for(const [input,save,info] of [[els.key,els.save,els.keyInfo],[els.orgKey,els.orgSave,els.orgKeyInfo]]){
+    input.value='Bearer invalid draft';
+    input.oninput();
+    await save.click();
+    assert.match(info.textContent,/without spaces or the Bearer prefix/);
+  }
+  assert.equal(requests.mock.callCount(),0);
+  assert.deepEqual(state.session,{apiKey:'demo',spamorgApiKey:'org-only'});
+});
+
+test('a successful API check cannot mask a failed save or incomplete removal',async()=>{
+  const ctx=await launch(),{els,state}=ctx;
+  els.keyToggle.click();
+  els.remember.checked=true;
+  state.failWrite=true;
+  await ctx.save();
+  assert.equal(ctx.checks,1);
+  assert.match(els.keyInfo.textContent,/Could not save/);
+  assert.equal(els.keyText.textContent,'Not configured');
+  assert.equal(state.records.size,0);
+  state.failWrite=false;
+  els.remember.checked=true;
+  await ctx.save();
+  assert.equal(els.keyText.textContent,'Saved on this device');
+  state.failDelete=true;
+  await els.forget.click();
+  assert.match(els.keyInfo.textContent,/Removal incomplete/);
+  assert.equal(els.keyText.textContent,'Storage error');
+  assert.equal(els.check.disabled,true);
+  assert.equal(state.records.size,1);
+  state.failDelete=false;
+  await els.forget.click();
+  assert.equal(state.records.size,0);
+  assert.equal(els.keyText.textContent,'Not configured');
+});
+
+test('Check API reports a storage failure without sending credentials or displaying internal errors',async()=>{
+  const ctx=await ready(),{els,state}=ctx;
+  els.keyToggle.click();
+  state.openError=Error('private details');
+  await els.check.click();
+  assert.equal(els.lookup.textContent,'Unable to verify the API key. No email sent.');
+  assert.equal(els.lookup.className,'error');
+  assert.equal(ctx.checks,1);
+});
+
 test('Save & Check Key requires a successful lookup before installing or replacing Spamhaus',async()=>{
   const ctx=await launch(),{els,state}=ctx;
-  els.keyToggle.onclick();
+  els.keyToggle.click();
   assert.equal(els.save.disabled,true);
   assert.equal(els.forget.hidden,true);
   assert.equal(els.check.hidden,true);
@@ -171,10 +227,10 @@ test('Save & Check Key requires a successful lookup before installing or replaci
   assert.equal(els.save.hidden,false);
   assert.equal(els.check.hidden,true);
   ctx.denied=true;
-  await els.save.onclick();
+  await els.save.click();
   assert.equal(state.session.apiKey,'demo');
   assert.match(els.keyInfo.textContent,/unchanged/);
-  els.done.onclick();els.keyToggle.onclick();
+  els.done.click();els.keyToggle.click();
   assert.equal(els.key.value,'');
   assert.equal(els.lookup.textContent,'');
   assert.equal(els.keyInfo.textContent,'');
@@ -185,7 +241,7 @@ test('Save & Check Key requires a successful lookup before installing or replaci
 test('Remember immediately moves only the active key, rolls back on failure and never checks the draft',async()=>{
   const ctx=await ready(),{els,state}=ctx;
   await enableOrg(ctx);
-  els.keyToggle.onclick();
+  els.keyToggle.click();
   els.key.value='unapplied';els.key.oninput();
   state.failWrite=true;
   els.remember.checked=true;await els.remember.onchange();
@@ -235,15 +291,15 @@ test('invalid and inconclusive Spam.org checks never block a Spamhaus-only repor
 test('failed Spam.org replacement preserves the saved key and Check API rechecks only that key',async()=>{
   const ctx=await ready(),{els,state}=ctx;
   await enableOrg(ctx);
-  els.keyToggle.onclick();
+  els.keyToggle.click();
   els.orgKey.value='replacement';els.orgKey.oninput();
   ctx.orgCheckStatus=503;
-  await els.orgSave.onclick();
+  await els.orgSave.click();
   assert.equal(state.session.spamorgApiKey,'org-only');
   assert.equal(els.orgLookup.className,'error');
-  els.done.onclick();els.keyToggle.onclick();
+  els.done.click();els.keyToggle.click();
   ctx.orgCheckStatus=0;
-  await els.orgCheck.onclick();
+  await els.orgCheck.click();
   assert.match(els.orgLookup.textContent,/appears valid/);
   assert.deepEqual(ctx.orgChecks.map(c=>c.auth),['Bearer org-only','Bearer replacement','Bearer org-only']);
   assert.deepEqual(ctx.orgPosts,[]);
@@ -272,8 +328,8 @@ test('an incomplete rollback blocks use of ambiguous credentials until Forget Ke
   delete state.session.apiKey;
   const restarted=await launch(state);
   assert.equal(restarted.els.keyText.textContent,'Storage error');
-  restarted.els.keyToggle.onclick();
-  await restarted.els.forget.onclick();
+  restarted.els.keyToggle.click();
+  await restarted.els.forget.click();
   assert.equal(restarted.els.keyText.textContent,'Not configured');
   assert.equal(state.record,undefined);
   assert.equal(state.session.apiKey,undefined);
@@ -288,7 +344,7 @@ test('typing a key and changing another message leave existing cards untouched',
   const second=addOrg(ctx,'Second');
   assert.equal(draws,0);
   assert.equal(checkbox(second).checked,true);
-  els.keyToggle.onclick();
+  els.keyToggle.click();
   draws=0;
   els.key.value='draft';
   els.key.oninput();

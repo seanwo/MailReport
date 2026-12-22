@@ -20,6 +20,8 @@ test('check uses only an empty request and requires the exact observed response'
  assert.deepEqual(call.opts.headers,{'Content-Type':'message/rfc822',Authorization:'Bearer sample'});
  assert.equal(call.opts.redirect,'error');
  assert.equal(call.opts.credentials,'omit');
+ assert.equal(call.opts.cache,'no-store');
+ assert.equal(call.opts.referrerPolicy,'no-referrer');
  for(const [status,body] of [[400,{success:true,message:empty}],[400,{success:false,message:'Bad request'}],
   [200,{success:false,message:empty}],[401,{}],[403,{}],[429,{}],[500,{}]]){
   global.fetch=respond(status,body);
@@ -55,6 +57,29 @@ test('short messages and missing keys never trigger requests',async()=>{
  assert.equal((await submitOrg('',raw)).outcome,'paused');
  assert.ok(!(await checkOrg('')).ok);
  assert.equal(calls,0);
+});
+
+test('non-JSON responses neither validate a key nor confirm a report',async()=>{
+ global.fetch=async(url,opts)=>new Response('private',{status:opts.body?200:400});
+ const check=await checkOrg('demo');
+ assert.ok(!check.ok);
+ const report=await submitOrg('demo',raw);
+ assert.equal(report.outcome,'uncertain');
+ assert.doesNotMatch(check.label+report.label,/private/);
+});
+
+test('Spam.org requires a hash for every receipt and an ID for each new report',async()=>{
+ const receipt={duplicate:false,report_id:'report',hash:'hash'};
+ for(const invalid of [undefined,null,0,123,false,{},['id'],'',' \t ']){
+  for(const results of [{...receipt,report_id:invalid},{...receipt,hash:invalid},{duplicate:true,hash:invalid}]){
+   global.fetch=respond(200,{success:true,results});
+   assert.equal((await submitOrg('demo',raw)).outcome,'uncertain',JSON.stringify(results));
+  }
+ }
+ for(const duplicate of [undefined,0,1,'true','false']){
+  global.fetch=respond(200,{success:true,results:{...receipt,duplicate}});
+  assert.equal((await submitOrg('demo',raw)).outcome,'uncertain');
+ }
 });
 
 test('unexpected receipts and errors do not mark success or echo server text',async()=>{

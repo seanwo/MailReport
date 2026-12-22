@@ -10,11 +10,11 @@ export function dashboards(haus,org){
 
 export async function sendBatch(batch,{hausKey,orgKey,check,redraw,progress}){
   // Keep independently eligible retries even if a service stops mid-batch.
-  let category,work=batch.work,processed=0;
+  let category,work=batch.work,started=0;
   const paused={};
   function pause(service,reason){
     paused[service]=reason;
-    work=work.filter((item,index)=>index<processed||eligible(item,paused));
+    work=work.filter((item,index)=>index<started||eligible(item,paused));
   }
   async function attempt(row,service,send){
     row[service+'Label']='Sending…';
@@ -32,15 +32,15 @@ export async function sendBatch(batch,{hausKey,orgKey,check,redraw,progress}){
   }
 
   if(total(batch.haus)){
-    progress(0,work.length);
+    progress();
     const lookup=await check(hausKey);
     category=lookup.category;
     if(!category)pause('haus',lookup.label);
   }
-  while(processed<work.length){
-    if(processed)await new Promise(resolve=>setTimeout(resolve,1000));
-    const {row,sendHaus,sendOrg}=work[processed++];
-    progress(processed,work.length);
+  if(work.length)progress(0,work.length);
+  while(started<work.length){
+    if(started)await new Promise(resolve=>setTimeout(resolve,1000));
+    const {row,sendHaus,sendOrg}=work[started++];
 
     if(sendHaus&&!paused.haus){
       await attempt(row,'haus',()=>submitHaus(hausKey,row.raw,category));
@@ -48,10 +48,11 @@ export async function sendBatch(batch,{hausKey,orgKey,check,redraw,progress}){
     if(sendOrg&&!paused.org&&row.haus==='submitted'){
       await attempt(row,'org',()=>submitOrg(orgKey,row.raw));
     }
+    progress(started,work.length);
   }
   const issues=[];
   if(paused.haus)issues.push('Spamhaus · '+paused.haus);
   if(paused.org)issues.push('Spam.org · '+paused.org);
-  if(!processed)issues.push('No email sent.');
+  if(!started)issues.push('No email sent.');
   return issues;
 }

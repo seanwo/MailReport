@@ -70,6 +70,23 @@ test('automatic capture skips hidden text and requires a supported source view',
  assert.equal(simulateSource({nodes}).raw,raw);
  assert.deepEqual(simulateSource({nodes,origin:'https://example.invalid'}),{});
 });
+test('Outlook ignores editable dialogs and hidden frames, and reads visible source textareas',()=>{
+ const node={getClientRects:()=>[1],textContent:raw};
+ const draft={getClientRects:()=>[1],querySelector:()=>true,querySelectorAll:()=>[node]};
+ const hidden={getClientRects:()=>[],contentDocument:{body:node}};
+ const dialog={getClientRects:()=>[1],querySelectorAll:q=>q==='iframe'?[hidden]:[]};
+ assert.deepEqual(simulateSource({dialogs:[draft,dialog]}),{});
+ const box={tagName:'TEXTAREA',getClientRects:()=>[1],value:raw};
+ assert.deepEqual(simulateSource({nodes:[box]}),{raw});
+});
+
+test('an incomplete selection never falls through to a different visible original',()=>{
+ const nodes=[{getClientRects:()=>[1],textContent:raw}];
+ for(const selection of ['Date: today\nSubject: Missing sender\n\nBody','From: a\nDate: today\n\n  ']){
+  assert.deepEqual(simulateSource({selection,nodes}),{headersOnly:true});
+ }
+});
+
 test('headers alone are not sufficient for a report',()=>{
  assert.deepEqual(simulateSource({selection:raw.split('\r\n\r\n')[0]}),{headersOnly:true});
 });

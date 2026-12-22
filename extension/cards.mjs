@@ -1,9 +1,11 @@
 import {symbol} from './views.mjs';
 import {spamCopTab} from './spamcop.mjs';
 import {orgMinimum} from './spamorg.mjs';
+import {status as messageStatus} from './queue.mjs';
 
 export function createCard(row,{ui,configure,onChoose,onRemove}){
   const card = document.createElement('article');
+  card.tabIndex=-1;
   function part(tag,text,parent=card,style=''){
     const el = document.createElement(tag);
     el.className = style;
@@ -44,6 +46,7 @@ export function createCard(row,{ui,configure,onChoose,onRemove}){
     const tooSmall=row.bytes<orgMinimum;
     remove.disabled=busy;
     card.className=row.haus;
+    card.setAttribute('aria-label',row.subject+', '+messageStatus(row));
     badge.textContent='Spamhaus · '+row.hausLabel;
     error.textContent=row.hausError||'';
     error.hidden=!row.hausError;

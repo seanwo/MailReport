@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {visibleSource} from '../extension/core.mjs';
-import {profile,launch,source,ready,badge,subject,counts,checkbox,original,addOrg,enableOrg,browser} from './helpers/window.mjs';
+import {profile,launch,source,ready,badge,subject,removeButton,counts,checkbox,original,addOrg,enableOrg,browser} from './helpers/window.mjs';
 
 test('capture failure never opens help and successful capture leaves explicit help choice intact',async()=>{
   const ctx=await ready(),{els}=ctx;
@@ -11,7 +11,7 @@ test('capture failure never opens help and successful capture leaves explicit he
   await ctx.capture({headersOnly:true});
   assert.equal(els.help.hidden,true);
   assert.match(els.notice.textContent,/Only headers/);
-  els.emptyGuide.onclick();
+  els.emptyGuide.click();
   await ctx.capture({raw:source('Captured')});
   assert.equal(els.help.hidden,false);
   counts(els,1,1,0,0);
@@ -20,7 +20,7 @@ test('capture failure never opens help and successful capture leaves explicit he
 test('paste box accepts one complete original per paste, closes and never submits',async()=>{
   const ctx=await ready(),{els}=ctx;
   assert.equal(els.add,undefined);
-  els.pasteToggle.onclick();
+  els.pasteToggle.click();
   assert.equal(document.activeElement,els.paste);
   els.paste.value='existing text';
   ctx.paste('incomplete');
@@ -42,7 +42,7 @@ test('paste box accepts one complete original per paste, closes and never submit
   ctx.paste('invalid');
   assert.equal(els.cancelPaste,undefined);
   els.paste.value='leftover text';
-  els.pasteToggle.onclick();
+  els.pasteToggle.click();
   assert.equal(els.pasteToggle.attributes['aria-expanded'],'false');
   assert.equal(els.paste.value,'');
   assert.equal(els.pastePanel.hidden,true);
@@ -57,9 +57,9 @@ test('settings, dialogs and other editable controls keep native paste',async()=>
   const nativePaste=target=>document.onpaste({target,
     clipboardData:{getData:()=>assert.fail('Read unrelated paste')},
     preventDefault:()=>assert.fail('Blocked native paste')});
-  els.keyToggle.onclick();
+  els.keyToggle.click();
   nativePaste(els.key);
-  els.done.onclick();
+  els.done.click();
   for(const field of ['input','textarea','[contenteditable]','dialog']){
     nativePaste({closest:selector=>selector.split(',').includes(field)});
   }
@@ -70,8 +70,8 @@ test('paste, file picker and drag and drop retain distinct messages without subm
   const ctx=await ready(),{els}=ctx;
   assert.equal(els.pastePanel.hidden,true);
   assert.equal(els.filePanel.hidden,true);
-  els.pasteToggle.onclick();assert.equal(els.pastePanel.hidden,false);
-  els.fileToggle.onclick();assert.equal(els.pastePanel.hidden,true);
+  els.pasteToggle.click();assert.equal(els.pastePanel.hidden,false);
+  els.fileToggle.click();assert.equal(els.pastePanel.hidden,true);
   assert.equal(els.filePanel.hidden,false);
   els.files.files=[new File([source('One')],'one.eml'),new File([source('Two')],'two.eml')];
   await els.files.onchange();
@@ -92,22 +92,81 @@ test('paste, file picker and drag and drop retain distinct messages without subm
   assert.equal(ctx.posts.length,0);
 });
 
-test('toolbar, Capture and injected source reader agree on supported webmail origins',async()=>{
-  const ctx=await ready();
+function loadWorker({runtime,windows,tabs}){
   let click;
-  const launches=[];
-  const worker=fs.readFileSync(new URL('../extension/worker.js',import.meta.url),'utf8');
+  const file=new URL('../extension/worker.js',import.meta.url);
+  const worker=fs.readFileSync(file,'utf8');
   vm.runInNewContext(worker,{URL,chrome:{
     action:{onClicked:{addListener:fn=>{click=fn}}},
-    runtime:{getURL:path=>path,getContexts:async()=>[]},
+    runtime:{getURL:path=>path,...runtime},windows,tabs
+  }},{filename:file.href});
+  return click;
+}
+
+test('toolbar recovers from a failed window lookup and a closed message listener',async()=>{
+  let lookups=0;
+  const messages=[];
+  const click=loadWorker({
+    runtime:{
+      async getContexts(){
+        if(++lookups===1)throw Error('Window closed');
+        return [{documentUrl:'report.html',windowId:7,tabId:8}];
+      },
+      async sendMessage({capture}){
+        messages.push(capture);
+        if(messages.length===1)throw Error('Listener closed');
+      }
+    },
+    windows:{async update(){}},tabs:{async update(){}}
+  });
+  for(const id of [1,2,3])click({id,url:'https://mail.google.com/'});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(messages,[2,3]);
+});
+
+test('rapid toolbar clicks serialize creation, reuse the review window and pass only a tab ID',async()=>{
+  const creation=Promise.withResolvers(),calls=[];
+  const contexts=[{documentUrl:'other.html',windowId:1,tabId:2}];
+  const click=loadWorker({
+    runtime:{
+      getContexts:async()=>{calls.push('lookup');return contexts},
+      sendMessage:async message=>calls.push(['capture',{...message}])
+    },
+    windows:{
+      create:async options=>{
+        calls.push(['create',{...options}]);
+        await creation.promise;
+        contexts.push({documentUrl:options.url,windowId:7,tabId:8});
+      },
+      update:async(id,options)=>calls.push(['window',id,{...options}])
+    },
+    tabs:{update:async(id,options)=>calls.push(['tab',id,{...options}])}
+  });
+  click({id:41,url:'https://mail.google.com/?view=om'});
+  click({id:42,url:'https://outlook.live.com/mail/'});
+  click({id:43,url:'https://example.invalid/'});
+  await new Promise(resolve=>setImmediate(resolve));
+  const launch=['lookup',['create',{url:'report.html#41',type:'popup',width:520,height:775,focused:true}]];
+  assert.deepEqual(calls,launch);
+  creation.resolve();
+  await new Promise(resolve=>setImmediate(resolve));
+  const reuse=capture=>['lookup',['window',7,{focused:true}],['tab',8,{active:true}],['capture',{capture}]];
+  assert.deepEqual(calls,[...launch,...reuse(42),...reuse(0)]);
+});
+
+test('toolbar, Capture and injected source reader agree on supported webmail origins',async()=>{
+  const ctx=await ready();
+  const launches=[];
+  const click=loadWorker({
+    runtime:{getContexts:async()=>[]},
     windows:{create:async win=>launches.push(win.url)}
-  }});
+  });
   const supported=['https://mail.google.com','https://outlook.live.com',
     'https://outlook.office.com','https://outlook.office365.com'];
   const raw=source('Example');
   const beforeCapture=browser(ctx,{id:23,url:'https://outlook.live.com/mail/0/'});
-  ctx.els.keyToggle.onclick();
-  ctx.els.done.onclick();
+  ctx.els.keyToggle.click();
+  ctx.els.done.click();
   assert.deepEqual(beforeCapture,[]);
   document.getSelection=()=>raw;
   for(const origin of [...supported,'http://mail.google.com','https://outlook.live.com.invalid','https://example.invalid']){
@@ -117,7 +176,7 @@ test('toolbar, Capture and injected source reader agree on supported webmail ori
     await new Promise(resolve=>setImmediate(resolve));
     assert.equal(launches.pop(),'report.html#'+(allowed?23:0),origin);
     const calls=browser(ctx,tab);
-    await ctx.els.capture.onclick();
+    await ctx.els.capture.click();
     assert.deepEqual(calls,allowed?[23]:[],origin);
     location.origin=origin;
     assert.deepEqual(visibleSource(),allowed?{raw}:{},origin);
@@ -151,9 +210,10 @@ test('overlapping toolbar captures keep both originals and stay busy until both 
 test('Capture uses the active tab of the last normal window and ignores rapid clicks',async()=>{
   const ctx=await ready(),{els}=ctx;
   const calls=browser(ctx,{id:23,url:'https://mail.google.com/mail/u/0/?view=om'});
-  const started=els.capture.onclick();
+  const started=els.capture.click();
   assert.equal(els.capture.disabled,true);
   assert.equal(els.captureLabel.textContent,'Detecting…');
+  // Also exercise the handler's own guard against an already queued click.
   els.capture.onclick();
   await started;
   assert.deepEqual(calls,[23]);
@@ -202,7 +262,7 @@ test('Capture hints last three seconds and single source errors last five',async
   t.mock.timers.enable({apis:['setTimeout']});
   browser(ctx,{id:23,url:'https://outlook.live.com/'});
   chrome.scripting.executeScript=async()=>[{result:{}}];
-  await els.capture.onclick();
+  await els.capture.click();
   assert.equal(els.notice.className,'hint');
   assert.equal(els.noticeIcon.attributes.href,'#information');
   assert.equal(els.notice.textContent,'No source found. Open the original message source in webmail and try again.');
@@ -232,7 +292,7 @@ test('masked, unsupported and discarded tabs replace stale notices without readi
     const calls=browser(ctx,tab);
     ctx.paste('invalid');
     assert.match(els.notice.textContent,/Complete original message source required/);
-    await els.capture.onclick();
+    await els.capture.click();
     assert.deepEqual(calls,[]);
     assert.equal(els.capture.disabled,false);
     assert.equal(els.captureLabel.textContent,'Capture');
@@ -249,7 +309,7 @@ test('capture errors stay local, re-enable the button and never display browser 
   const ctx=await ready(),{els}=ctx;
   browser(ctx,{id:12,url:'https://mail.google.com/'});
   chrome.scripting.executeScript=async()=>{throw Error('sensitive browser details')};
-  await els.capture.onclick();
+  await els.capture.click();
   assert.equal(els.captureLabel.textContent,'Capture');
   assert.match(els.notice.textContent,/Capture failed/);
   assert.doesNotMatch(els.notice.textContent,/sensitive/);
@@ -268,7 +328,7 @@ test('Paste source then Capture recognizes different line endings and keeps the 
   ctx.paste(pasted);
   const card=els.list.children[0];
   browser(ctx,{id:23,url:'https://mail.google.com/mail/u/0/?view=om'});
-  await els.capture.onclick();
+  await els.capture.click();
   counts(els,1,1,0,0);
   assert.equal(els.captureLabel.textContent,'Capture');
   assert.equal(els.notice.textContent,'Already added.');
@@ -294,7 +354,7 @@ test('toolbar capture, clipboard, manual paste and file import share one duplica
   counts(els,1,1,0,0);
   await ctx.send();
   assert.deepEqual(ctx.posts,[raw]);
-  els.list.children[0].children[0].children[1].onclick();
+  removeButton(els.list.children[0]).click();
   await ctx.capture({raw:copy});
   counts(els,1,1,0,0);
   assert.equal(els.captureLabel.textContent,'Capture');
@@ -385,7 +445,7 @@ test('imports summarize additions, duplicates and invalid files without exposing
   assert.equal(els.notice.className,'error');
   assert.equal(els.dismissNotice.hidden,true);
   assert.equal(els.dismissImport.hidden,false);
-  els.dismissImport.onclick();
+  els.dismissImport.click();
   assert.equal(els.dismissImport.hidden,true);
   assert.equal(els.notice.textContent,'');
   counts(els,5,5,0,0);
@@ -416,6 +476,19 @@ test('incomplete originals give the same banner across inputs and leave the past
   counts(els,0,0,0,0);
 });
 
+test('dismissing a file error returns keyboard focus to the open file picker control',async()=>{
+  const {els}=await ready();
+  els.fileToggle.click();
+  els.files.files=[new File(['invalid'],'invalid.eml')];
+  await els.files.onchange();
+  assert.equal(els.filePanel.hidden,false);
+  assert.equal(els.dismissNotice.hidden,false);
+  els.dismissNotice.focus();
+  els.dismissNotice.click();
+  assert.equal(document.activeElement,els.choose);
+  assert.equal(els.notice.textContent,'');
+});
+
 test('dismissing a timed error keeps paste ready and leaves the next banner on its own timer',async t=>{
   const ctx=await ready(),{els}=ctx;
   t.mock.timers.enable({apis:['setTimeout']});
@@ -426,7 +499,7 @@ test('dismissing a timed error keeps paste ready and leaves the next banner on i
   assert.equal(els.notice.textContent,'Complete original message source required.');
   t.mock.timers.tick(1000);
   els.dismissNotice.focus();
-  els.dismissNotice.onclick();
+  els.dismissNotice.click();
   assert.equal(els.notice.textContent,'');
   assert.equal(els.dismissNotice.hidden,true);
   assert.equal(document.activeElement,els.paste);
@@ -450,7 +523,7 @@ test('acquisition feedback keeps delivery warnings visible until the next submis
   assert.equal(els.notice.textContent,'Already added.');
   assert.equal(els.noticeIcon.attributes.href,'#information');
   assert.equal(els.dismissNotice.hidden,false);
-  els.dismissNotice.onclick();
+  els.dismissNotice.click();
   assert.equal(els.notice.textContent,'');
   t.mock.timers.tick(30000);
   assert.equal(els.notice.textContent,'');
@@ -459,7 +532,7 @@ test('acquisition feedback keeps delivery warnings visible until the next submis
   assert.equal(els.deliveryWarning.textContent,'');
   assert.equal(els.notice.textContent,'All reports submitted.');
   assert.equal(els.dismissNotice.hidden,false);
-  els.dismissNotice.onclick();
+  els.dismissNotice.click();
   assert.equal(els.notice.textContent,'');
   counts(els,1,0,1,0);
 });
@@ -554,7 +627,7 @@ test('space substitution never ignores a changed payload or folds two distinct f
   counts(els,5,5,0,0);
   document.onpaste({clipboardData:{getData:()=>raw},preventDefault(){}});
   assert.equal(els.notice.textContent,'Already added.');
-  els.clear.onclick();els.clearConfirm.onclick();
+  els.clear.click();els.clearConfirm.click();
   els.files.files=[new File([raw],'first.eml'),new File([nbsp],'second.eml')];
   await els.files.onchange();
   counts(els,2,2,0,0);

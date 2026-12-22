@@ -4,16 +4,27 @@ import {checkHaus,submitHaus} from '../extension/spamhaus.mjs';
 
 const raw='Received: from test.invalid\r\nFrom: Sender <sender@example.invalid>\r\nSubject: Example\r\n continued\r\n\r\nThis is a local "test".';
 
-test('exact Spamhaus endpoint, auth, payload, no credential forwarding',async()=>{
- global.fetch=async(url,opts)=>{
-  assert.equal(url,'https://submit.spamhaus.org/portal/api/v1/submissions/add/email');
-  assert.equal(opts.redirect,'error');assert.equal(opts.credentials,'omit');
-  assert.equal(opts.headers.Authorization,'Bearer fake');
-  assert.deepEqual(JSON.parse(opts.body),{threat_type:'source-of-spam',reason:'I received this unsolicited email and suspect it is spam.',source:{object:raw}});
-  return Response.json({id:'demo'});
- };
+test('exact Spamhaus endpoint, auth, payload, no credential forwarding',async t=>{
+ const fetch=t.mock.method(global,'fetch',async()=>Response.json({id:'demo'}));
  const result=await submitHaus('fake',raw,'source-of-spam');
+ assert.equal(fetch.mock.callCount(),1);
+ const [url,opts]=fetch.mock.calls[0].arguments;
+ assert.equal(url,'https://submit.spamhaus.org/portal/api/v1/submissions/add/email');
+ assert.equal(opts.method,'POST');
+ assert.equal(opts.redirect,'error');
+ assert.equal(opts.credentials,'omit');
+ assert.equal(opts.cache,'no-store');
+ assert.deepEqual(opts.headers,{Authorization:'Bearer fake','Content-Type':'application/json'});
+ assert.deepEqual(JSON.parse(opts.body),{threat_type:'source-of-spam',reason:'I received this unsolicited email and suspect it is spam.',source:{object:raw}});
  assert.deepEqual(result,{outcome:'submitted',label:'Submitted'});
+});
+test('fresh Spamhaus success requires a nonblank string ID and an effective 200',async()=>{
+ for(const data of [{},{id:null},{id:123},{id:true},{id:['abc']},{id:{}},{id:''},{id:'  '},{id:'abc',status:500}]){
+  global.fetch=async()=>Response.json(data);
+  assert.equal((await submitHaus('fake',raw,'spam')).outcome,'uncertain',JSON.stringify(data));
+ }
+ global.fetch=async()=>Response.json({id:'abc',status:200},{status:403});
+ assert.equal((await submitHaus('fake',raw,'spam')).outcome,'paused');
 });
 test('Spamhaus distinguishes duplicates, message failures, service pauses and uncertain delivery',async()=>{
  for(const [status,outcome,label] of [
@@ -38,16 +49,31 @@ test('unexpected or missing responses are never marked as sent',async()=>{
  }
 });
 
-test('category lookup sends only the key to the documented endpoint',async()=>{
- global.fetch=async(url,opts)=>{
-  assert.equal(url,'https://submit.spamhaus.org/portal/api/v1/lookup/threats-types');
-  assert.equal(opts.credentials,'omit');
-  assert.equal(opts.redirect,'error');
-  assert.equal(opts.headers.Authorization,'Bearer test-only');
-  assert.equal(opts.body,undefined);
-  return Response.json([{code:'spam',type:'email'},{code:'source-of-spam',type:'ip'}]);
- };
+test('category lookup sends only the key to the documented endpoint',async t=>{
+ const fetch=t.mock.method(global,'fetch',async()=>Response.json([{code:'spam',type:'email'},{code:'source-of-spam',type:'ip'}]));
  assert.equal((await checkHaus('test-only')).category,'spam');
+ assert.equal(fetch.mock.callCount(),1);
+ const [url,opts]=fetch.mock.calls[0].arguments;
+ assert.equal(url,'https://submit.spamhaus.org/portal/api/v1/lookup/threats-types');
+ assert.equal(opts.method??'GET','GET');
+ assert.equal(opts.credentials,'omit');
+ assert.equal(opts.redirect,'error');
+ assert.equal(opts.cache,'no-store');
+ assert.deepEqual(opts.headers,{Authorization:'Bearer test-only'});
+ assert.equal(opts.body,undefined);
+});
+test('lookup failures never supply a category or expose private diagnostics',async()=>{
+ for(const [fetch,label] of [
+  [async()=>new Response('<html>private</html>'),/Unexpected category response/],
+  [async()=>Response.json({message:'private'},{status:429}),/rate limited/],
+  [async()=>{throw Error('private')},/lookup failed/]
+ ]){
+  global.fetch=fetch;
+  const result=await checkHaus('demo');
+  assert.equal(result.category,undefined);
+  assert.match(result.label,label);
+  assert.doesNotMatch(result.label,/private/);
+ }
 });
 test('prefer email-specific category and accept documented wildcard',async()=>{
  global.fetch=async()=>Response.json([{code:'source-of-spam',type:'email'},{code:'spam',type:'*'}]);

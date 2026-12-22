@@ -1,6 +1,20 @@
 import {setupStorage} from './storage-mock.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {beforeEach} from 'node:test';
+import {clearTimeout as cancelTimer} from 'node:timers';
+
+// Dispose outstanding feedback timers with the simulated window. Tests that
+// advance a fake clock or check delivery pacing still control their own timers.
+beforeEach(t=>{
+  const schedule=global.setTimeout,timers=new Set();
+  t.mock.method(global,'setTimeout',(...args)=>{
+    const timer=schedule(...args);
+    timers.add(timer);
+    return timer;
+  });
+  t.after(()=>{for(const timer of timers)cancelTimer(timer)});
+});
 
 const html=fs.readFileSync(new URL('../../extension/report.html',import.meta.url),'utf8');
 const manifest=JSON.parse(fs.readFileSync(new URL('../../extension/manifest.json',import.meta.url)));
@@ -17,7 +31,9 @@ class Element{
   prepend(el){el.remove();el.parent=this;this.children.unshift(el)}
   remove(){if(this.parent)this.parent.children=this.parent.children.filter(el=>el!==this)}
   replaceChildren(){this.children=[]}
-  focus(){global.document.activeElement=this}
+  click(){if(!this.disabled)return this.onclick()}
+  focus(){if(!this.disabled)global.document.activeElement=this}
+  scrollIntoView(options){this.scrollOptions=options}
   setAttribute(k,v){this.attributes[k]=v}
   showModal(){this.open=true}
   close(value){this.returnValue=value;this.open=false;this.onclose?.()}
@@ -36,9 +52,11 @@ async function launch(state=profile(),installed=manifest,hash=''){
   global.innerWidth=520;
   global.innerHeight=743;
   const els={};
-  for(const [,id,after] of html.matchAll(/<\w+\b[^>]*\bid="(\w+)"([^>]*)>/g)){
+  for(const [markup,tag,id] of html.matchAll(/<(\w+)\b[^>]*\sid="(\w+)"[^>]*>/g)){
     const el=els[id]=new Element();
-    el.hidden=after.includes('hidden');
+    el.tag=tag;
+    el.hidden=/\shidden\b/.test(markup);
+    el.disabled=/\sdisabled\b/.test(markup);
   }
   for(const id of ['privacy','confirmTitle','confirmSend']){
     els[id].textContent=html.match(new RegExp('id="'+id+'"[^>]*>([^<]+)'))[1];
@@ -81,7 +99,7 @@ async function launch(state=profile(),installed=manifest,hash=''){
   };
   await import('../../extension/report.mjs?window='+(++seq));
   ctx.paste=text=>{
-    if(els.pastePanel.hidden)els.pasteToggle.onclick();
+    if(els.pastePanel.hidden)els.pasteToggle.click();
     let prevented=false;
     document.onpaste({target:els.paste,clipboardData:{getData:type=>type==='text/plain'?text:''},
       preventDefault(){prevented=true}});
@@ -89,11 +107,11 @@ async function launch(state=profile(),installed=manifest,hash=''){
   };
   ctx.add=subject=>ctx.paste(source(subject));
   ctx.accept=async()=>{els.ok.checked=true;await els.ok.onchange()};
-  ctx.save=async()=>{els.key.value='demo';els.key.oninput();await els.save.onclick()};
+  ctx.save=async()=>{els.key.value='demo';els.key.oninput();await els.save.click()};
   ctx.send=async(confirm=true)=>{
-    const done=els.send.onclick();
+    const done=els.send.click();
     assert.equal(els.confirm.open,true);
-    (confirm?els.confirmSend:els.cancelSend).onclick();
+    (confirm?els.confirmSend:els.cancelSend).click();
     await done;
   };
   ctx.capture=async result=>{
@@ -105,10 +123,10 @@ async function launch(state=profile(),installed=manifest,hash=''){
 }
 async function ready(){
   const ctx=await launch();
-  ctx.els.keyToggle.onclick();
+  ctx.els.keyToggle.click();
   await ctx.save();
   await ctx.accept();
-  ctx.els.done.onclick();
+  ctx.els.done.click();
   return ctx;
 }
 function find(el,predicate){
@@ -119,16 +137,26 @@ function find(el,predicate){
   }
 }
 const badge=card=>find(card,child=>child.className==='badge').textContent;
-const subject=card=>card.children[0].children[0].textContent;
+const subject=card=>find(card,el=>el.tag==='strong').textContent;
+export const removeButton=card=>find(card,el=>el.tag==='button'&&el.textContent==='Remove');
 function counts(els,total,pending,submitted,failed){
   assert.deepEqual(['count','pending','submitted','failed'].map(id=>Number(els[id].textContent)),[total,pending,submitted,failed]);
 }
 
-const orgLine=card=>card.children.find(el=>el.className==='orgrow');
+const orgLine=card=>find(card,el=>el.className==='orgrow');
 const checkbox=card=>find(orgLine(card),el=>el.tag==='input');
+export function orgControls(card){
+  const line=orgLine(card);
+  return {
+    choice:find(line,el=>el.tag==='label'),
+    outcome:find(line,el=>el.attributes.role==='status'),
+    info:find(line,el=>el.className==='info'),
+    hint:line.children.find(el=>el.tag==='span'),
+    config:find(line,el=>el.tag==='button'&&el.className==='link')
+  };
+}
 function assertOrgOutcome(card,label){
-  const [option,hint,config]=orgLine(card).children;
-  const [choice,outcome,info]=option.children;
+  const {choice,outcome,info,hint,config}=orgControls(card);
   assert.equal(choice.hidden,true);
   assert.equal(checkbox(card).disabled,true);
   assert.equal(outcome.hidden,false);
@@ -154,7 +182,7 @@ async function enableOrg(ctx){
   const {els}=ctx;
   els.orgKey.value='org-only';
   els.orgKey.oninput();
-  await els.orgSave.onclick();
+  await els.orgSave.click();
   els.orgOk.checked=true;
   await els.orgOk.onchange();
 }
@@ -176,4 +204,4 @@ function browser(ctx,tab){
   return captures;
 }
 
-export {html,manifest,source,profile,launch,ready,find,badge,subject,counts,orgLine,checkbox,assertOrgOutcome,original,addOrg,enableOrg,browser};
+export {html,manifest,source,profile,launch,ready,find,badge,subject,counts,checkbox,assertOrgOutcome,original,addOrg,enableOrg,browser};

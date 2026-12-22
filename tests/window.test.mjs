@@ -1,13 +1,39 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {html,manifest,source,profile,launch,ready,find,badge,subject,counts,checkbox,original} from './helpers/window.mjs';
+import {html,manifest,source,profile,launch,ready,find,badge,subject,removeButton,counts,checkbox,original} from './helpers/window.mjs';
 
 test('toolbar, window, and About use the same SpamBeacon identity',()=>{
   assert.equal(manifest.name,'SpamBeacon');
   assert.equal(manifest.action.default_title,manifest.name+' — Open or capture a message');
-  assert.ok(html.includes(`<title>${manifest.name}</title>`));
-  assert.ok(html.includes(`<strong>${manifest.name}</strong><small>Spam &amp; Abuse Reporting</small>`));
-  assert.ok(html.includes(`<h2 id="aboutTitle">${manifest.name}</h2>`));
+  const text=markup=>markup.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim();
+  assert.equal(text(html.match(/<title\b[^>]*>.*?<\/title>/s)[0]),manifest.name);
+  const identity=html.match(/<div\b[^>]*id="identity"[^>]*>.*?<\/div>/s)[0];
+  assert.equal(text(identity),manifest.name+' Spam &amp; Abuse Reporting');
+  assert.equal(text(html.match(/<h2\b[^>]*id="aboutTitle"[^>]*>.*?<\/h2>/s)[0]),manifest.name);
+});
+
+test('Remove focuses the next card, then the previous card, then Capture',async()=>{
+  const ctx=await launch(),{els}=ctx;
+  ctx.add('Oldest');ctx.add('Middle');ctx.add('Newest');
+  const [first,middle,last]=els.list.children;
+  for(const [card,target] of [[middle,last],[last,first],[first,els.capture]]){
+    const remove=removeButton(card);
+    remove.focus();
+    remove.click();
+    assert.equal(document.activeElement===target,true);
+    if(target!==els.capture)assert.equal(target.scrollOptions.block,'nearest');
+  }
+  counts(els,0,0,0,0);
+});
+
+test('removing the last card while Capture is disabled focuses Paste source',async()=>{
+  const ctx=await launch(),{els}=ctx;
+  ctx.add('Only');
+  els.capture.disabled=true;
+  const remove=removeButton(els.list.children[0]);
+  remove.focus();
+  remove.click();
+  assert.equal(document.activeElement,els.pasteToggle);
 });
 
 test('dashboard stays in the header and both guides follow the acquisition order',()=>{
@@ -23,22 +49,22 @@ test('empty queue offers Review Settings until the Spamhaus key and terms are re
   function reviewSettings(target){
     assert.equal(els.send.textContent,'Review Settings');
     assert.equal(els.send.disabled,false);
-    els.send.onclick();
+    els.send.click();
     assert.equal(els.settings.hidden,false);
     assert.equal(document.activeElement,target);
   }
   reviewSettings(els.key);
   assert.equal(ctx.checks,0);
   await ctx.save();
-  els.done.onclick();
+  els.done.click();
   reviewSettings(els.ok);
   await ctx.accept();
-  els.done.onclick();
+  els.done.click();
   assert.equal(els.send.textContent,'Submit Reports');
   assert.equal(els.send.disabled,true);
-  els.keyToggle.onclick();
-  await els.forget.onclick();
-  els.done.onclick();
+  els.keyToggle.click();
+  await els.forget.click();
+  els.done.click();
   reviewSettings(els.key);
   assert.equal(ctx.checks,1);
   assert.deepEqual(ctx.posts,[]);
@@ -64,19 +90,25 @@ test('opening without keys shows Review and keeps the first toolbar capture visi
   assert.deepEqual(ctx.posts,[]);
   assert.deepEqual(ctx.orgPosts,[]);
   assert.equal(els.send.textContent,'Review Settings');
-  els.send.onclick();
+  els.send.click();
   assert.equal(els.settings.hidden,false);
   assert.equal(document.activeElement,els.key);
   await ctx.save();
-  els.done.onclick();
+  els.done.click();
   assert.equal(els.send.disabled,false);
   assert.equal(els.send.textContent,'Review Settings');
   counts(els,1,1,0,0);
-  els.keyToggle.onclick();
-  await els.forget.onclick();
-  els.done.onclick();
+  els.keyToggle.click();
+  await els.forget.click();
+  els.done.click();
   assert.equal(els.send.disabled,false);
 });
+
+function spamCopControls(card){
+  const row=find(card,el=>el.className==='scrow');
+  const button=find(row,el=>el.className.split(' ').includes('scbutton'));
+  return {button,label:find(button,el=>el.tag==='span'),status:find(row,el=>el.attributes.role==='status')};
+}
 
 test('SpamCop controls work without API key or terms and stay independent of Spamhaus',async()=>{
   const ctx=await launch(),{els}=ctx;
@@ -99,43 +131,44 @@ test('SpamCop controls work without API key or terms and stay independent of Spa
   const details=find(card,el=>el.tag==='details');
   details.open=true;
   details.ontoggle();
-  assert.equal(details.children.at(-1).textContent,original);
-  const [controls,state]=card.children.find(el=>el.className==='scrow').children;
-  const button=controls.children[0];
-  const label=button.children[0];
+  const pre=find(details,el=>el.tag==='pre');
+  assert.equal(pre.textContent,original);
+  details.open=false;
+  details.ontoggle();
+  assert.equal(pre.textContent,'');
+  const {button,label,status}=spamCopControls(card);
   assert.equal(label.textContent,'Prepare SpamCop');
   assert.equal(button.className,'scbutton');
   assert.equal(els.send.textContent,'Review Settings');
   assert.equal(els.send.disabled,false);
-  await button.onclick();
+  await button.click();
   assert.equal(label.textContent,'View SpamCop');
   assert.equal(button.className,'scbutton open');
-  assert.equal(state.textContent,'Form ready for review');
+  assert.equal(status.textContent,'Form ready for review');
   assert.equal(badge(card),'Spamhaus · Pending');
   counts(els,1,1,0,0);
   assert.equal(ctx.posts.length,0);
-  els.keyToggle.onclick();await ctx.save();await ctx.accept();els.done.onclick();
+  els.keyToggle.click();await ctx.save();await ctx.accept();els.done.click();
   await ctx.send();
   assert.deepEqual(ctx.posts,[original]);
   assert.equal(badge(card),'Spamhaus · Submitted');
-  await button.onclick();
+  await button.click();
   assert.deepEqual(sources,[original]);
   assert.equal(listeners.size,2);
-  card.children[0].children[1].onclick();
+  removeButton(card).click();
   assert.equal(listeners.size,0);
   ctx.add('Next');
-  await els.list.children[0].children.at(-1).children[0].children[0].onclick();
-  els.clear.onclick();
+  await spamCopControls(els.list.children[0]).button.click();
+  els.clear.click();
   assert.equal(els.clearDialog.open,true);
-  els.clearConfirm.onclick();
+  els.clearConfirm.click();
   assert.equal(listeners.size,0);
 });
 
 test('large SpamCop source remains eligible for Spamhaus',async()=>{
   const ctx=await ready(),{els}=ctx;
   ctx.paste(source()+'A'.repeat(50000));
-  const [controls,status]=els.list.children[0].children.at(-1).children;
-  const button=controls.children[0];
+  const {button,status}=spamCopControls(els.list.children[0]);
   assert.equal(button.disabled,true);
   assert.equal(status.textContent,'Message exceeds SpamCop’s size limit');
   assert.equal(els.send.disabled,false);
@@ -146,9 +179,9 @@ test('large SpamCop source remains eligible for Spamhaus',async()=>{
 test('clear confirmation protects a message captured after opening the dialog',async()=>{
   const ctx=await ready(),{els}=ctx;
   ctx.add('First');
-  els.clear.onclick();
+  els.clear.click();
   await ctx.capture({raw:original('Second')});
-  els.clearConfirm.onclick();
+  els.clearConfirm.click();
   assert.equal(els.noticeIcon.attributes.href,'#statusAlert');
   assert.match(els.notice.textContent,/Queue changed/);
   counts(els,2,2,0,0);
@@ -179,8 +212,8 @@ test('About opens and closes without changing the queue, contacting a service or
   const prefs=structuredClone([state.session,state.local]);
   let requests=0;
   global.fetch=async()=>{requests++;throw Error('Unexpected request')};
-  for(const close of [els.closeAbout.onclick,els.dismissAbout.onclick,()=>els.about.close()]){
-    els.openAbout.onclick();
+  for(const close of [()=>els.closeAbout.click(),()=>els.dismissAbout.click(),()=>els.about.close()]){
+    els.openAbout.click();
     assert.equal(els.about.open,true);
     close();
     assert.equal(els.about.open,false);
@@ -193,11 +226,75 @@ test('About opens and closes without changing the queue, contacting a service or
   assert.deepEqual([state.session,state.local],prefs);
 });
 
+test('help, dashboard and popover dismissal restore focus and discard stale overlays',async()=>{
+  const {els}=await launch();
+  els.emptyGuide.click();
+  assert.equal(els.help.hidden,false);
+  els.done.click();
+  assert.equal(document.activeElement,els.captureInfo);
+  els.dashToggle.click();
+  document.onkeydown({key:'Escape'});
+  assert.equal(els.dashMenu.hidden,true);
+  assert.equal(document.activeElement,els.dashToggle);
+  els.captureInfo.click();
+  els.dismissInfo.click();
+  assert.equal(document.activeElement,els.captureInfo);
+  for(const close of [els.list.onscroll,global.onresize]){
+    els.captureInfo.click();
+    assert.equal(els.infoPanel.hidden,false);
+    close();
+    assert.equal(els.infoPanel.hidden,true);
+    assert.equal(els.captureInfo.attributes['aria-expanded'],'false');
+  }
+});
+
+test('outside clicks close the dashboard and information panel without stealing focus',async()=>{
+  const {els}=await ready();
+  els.dashToggle.click();
+  document.onclick({target:{closest:selector=>selector==='#dashToggle'}});
+  assert.equal(els.dashMenu.hidden,false);
+  document.onclick({target:els.capture});
+  assert.equal(els.dashMenu.hidden,true);
+  assert.equal(els.dashToggle.attributes['aria-expanded'],'false');
+  els.captureInfo.click();
+  document.onclick({target:els.infoPanel});
+  assert.equal(els.infoPanel.hidden,false);
+  els.pasteToggle.focus();
+  document.onclick({target:els.pasteToggle});
+  assert.equal(els.infoPanel.hidden,true);
+  assert.equal(document.activeElement,els.pasteToggle);
+});
+
+test('Tab and Shift+Tab close information at its boundaries and return focus to the trigger',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  ctx.add('Example');
+  const service=find(els.list,el=>el.attributes['aria-label']==='About Spamhaus');
+  for(const trigger of [els.captureInfo,service]){
+    for(const shiftKey of [false,true]){
+      trigger.click();
+      assert.equal(document.activeElement,els.dismissInfo);
+      assert.equal(trigger.attributes['aria-expanded'],'true');
+      let prevented=false;
+      const tab=target=>els.infoPanel.onkeydown({key:'Tab',target,shiftKey,preventDefault(){prevented=true}});
+      if(trigger===els.captureInfo){
+        tab(shiftKey?els.guide:els.dismissInfo);
+        assert.equal(prevented,false);
+        assert.equal(els.infoPanel.hidden,false);
+      }
+      tab(shiftKey||trigger===service?els.dismissInfo:els.guide);
+      assert.equal(prevented,true);
+      assert.equal(els.infoPanel.hidden,true);
+      assert.equal(trigger.attributes['aria-expanded'],'false');
+      assert.equal(document.activeElement,trigger);
+    }
+  }
+});
+
 test('settings and shared help replace the review view and preserve its queue and scroll',async()=>{
   const ctx=await ready(),{els}=ctx;
   ctx.add('Keep');
   els.list.scrollTop=73;
-  els.keyToggle.onclick();
+  els.keyToggle.click();
   assert.equal(els.review.hidden,true);
   assert.equal(els.done.hidden,false);
   assert.equal(els.settings.hidden,false);
@@ -208,22 +305,22 @@ test('settings and shared help replace the review view and preserve its queue an
   assert.equal(els.list.scrollTop,73);
   counts(els,2,2,0,0);
   for(const name of ['capture','paste','file']){
-    els[name+'Info'].onclick();
+    els[name+'Info'].click();
     assert.equal(els.infoPanel.hidden,false);
     assert.equal(els[name+'Tip'].hidden,false);
     assert.equal(els.guide.hidden,false);
-    els.guide.onclick();
+    els.guide.click();
     assert.equal(els.infoPanel.hidden,true);
     assert.equal(els.review.hidden,true);
     assert.equal(els.help.hidden,false);
-    els.done.onclick();
+    els.done.click();
     assert.equal(els.help.hidden,true);
     assert.equal(els.list.scrollTop,73);
   }
   const card=els.list.children[0];
   for(const [name,label] of [['haus','About Spamhaus'],['org','Why use Spam.org?'],['cop','Why use SpamCop?']]){
     const info=find(card,c=>c.attributes['aria-label']===label);
-    info.onclick();
+    info.click();
     assert.equal(els[name+'Tip'].hidden,false);
     assert.equal(els.guide.hidden,true);
     document.onkeydown({key:'Escape'});

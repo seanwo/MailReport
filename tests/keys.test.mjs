@@ -3,11 +3,33 @@ import assert from 'node:assert/strict';
 import {readKey,saveKey,forgetKey} from '../extension/keys.mjs';
 import {setupStorage} from './helpers/storage-mock.mjs';
 
-test('remembered keys use the SpamBeacon settings database',async()=>{
+test('remembered keys use distinct records in the SpamBeacon v1 credentials store',async()=>{
  const state=setupStorage();
  await saveKey('saved-for-tests',true);
- assert.equal(state.databaseName,'spambeacon-settings');
+ await saveKey('secondary',true,'spamorg');
+ assert.deepEqual([...state.records.keys()].sort(),['spamhaus','spamorg']);
+ for(const service of ['spamhaus','spamorg']){
+  assert.equal((await readKey(service)).apiKey,service==='spamhaus'?'saved-for-tests':'secondary');
+ }
 });
+test('blocked opens, failed opens and aborted reads never bypass the credential conflict check',async()=>{
+ const state=setupStorage();
+ await saveKey('session-only',false);
+ for(const [flag,error,expected] of [
+  ['blocked',true,/Database unavailable/],
+  ['openError',Error('Open failed'),/Open failed/],
+  ['abortRead',true,/Read transaction aborted/]
+ ]){
+  state[flag]=error;
+  await assert.rejects(readKey(),expected);
+  await assert.rejects(saveKey('replacement',true),expected);
+  assert.deepEqual(state.session,{apiKey:'session-only'});
+  assert.equal(state.records.size,0);
+  delete state[flag];
+  assert.deepEqual(await readKey(),{apiKey:'session-only',remember:false});
+ }
+});
+
 test('session default leaves no persistent credential',async()=>{
  const state=setupStorage();
  await saveKey('session-only',false);
