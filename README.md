@@ -2,7 +2,7 @@
 
 ### Don’t just delete spam. Fight back.
 
-Mail Report turns unwanted emails from Gmail and Outlook.com (Hotmail) into actionable reports for Spamhaus, SpamCop, and Spam.org. Help expose abusive senders, disrupt spam campaigns, and protect inboxes everywhere.
+Mail Report turns unwanted emails received in Gmail and Outlook.com (Hotmail) into actionable reports for Spamhaus, Spam.org, and SpamCop. Help expose abusive senders, disrupt spam campaigns, and protect inboxes everywhere.
 
 **Make every spam email count.**
 
