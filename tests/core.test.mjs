@@ -7,9 +7,11 @@ test('keeps message verbatim and unfolds summary',async()=>{
  assert.equal(await readFile(new File([raw],'demo.eml')),raw);
  assert.throws(()=>inspect('Hello world'));
  assert.throws(()=>inspect(raw.split('\r\n\r\n')[0]));
- assert.throws(()=>inspect(raw+'é'.repeat(75000)),/150 KB limit.*cannot truncate/);
- await assert.rejects(readFile(new File([raw],'demo.msg')));
- await assert.rejects(readFile(new File([new Uint8Array([255])],'demo.eml')));
+ assert.throws(()=>inspect(raw+'é'.repeat(75000)),{message:'Message exceeds the 150 KB limit.'});
+ await assert.rejects(readFile(new File([raw],'demo.msg')),{message:'Select an .eml file.'});
+ await assert.rejects(readFile(new File(['x'.repeat(150001)],'large.eml')),{message:'Message exceeds the 150 KB limit.'});
+ await assert.rejects(readFile({name:'demo.eml',size:1,arrayBuffer:async()=>{throw Error('read failed')}}),{message:'Unable to read this file.'});
+ await assert.rejects(readFile(new File([new Uint8Array([255])],'demo.eml')),{message:'Select a UTF-8 .eml file.'});
 });
 const message=(subject,from='sender@example.invalid')=>
   'From: '+from+'\r\nDate: 1 Jan 2025\r\nSubject: '+subject+'\r\n\r\nLocal test only.';

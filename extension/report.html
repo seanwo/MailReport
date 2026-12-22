@@ -11,6 +11,12 @@
 <svg width="0" height="0" class="symbols" aria-hidden="true">
   <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="openSite" viewBox="0 0 20 20"><path d="M11 3h6v6M17 3l-9 9M8 4H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-4"/></symbol>
+  <symbol id="statusCheck" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6" stroke-width="2.4"/></symbol>
+  <symbol id="statusAlert" viewBox="0 0 24 24">
+    <path d="M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3Z"/>
+    <path d="M12 9v4.5m0 3.5v.1" stroke-width="2.2"/>
+  </symbol>
+  <symbol id="statusClose" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
   <symbol id="information" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.3" stroke-width="2.2"/></symbol>
 </svg>
 <header>
@@ -38,15 +44,20 @@
       <span class="keystate" role="status" id="keyText">Not configured</span>
     </div>
     <div class="row keylinks"><a href="https://auth.spamhaus.org/" target="_blank" rel="noopener noreferrer">Create account ↗</a> <a href="https://auth.spamhaus.org/account" target="_blank" rel="noopener noreferrer">Get API key ↗</a></div>
-    <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key here">
+    <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your API key">
     <label class="choice"><input type="checkbox" id="remember">Remember on this device</label>
     <div class="pair keyActions">
       <button class="primary" id="save" disabled>Save &amp; Check Key</button>
       <button class="primary" id="check" hidden>Check API</button>
       <button class="danger" id="forget" hidden>Forget Key</button>
     </div>
-    <small id="keyInfo" role="status"></small>
-    <small id="lookup" role="status"></small>
+    <div class="keyFeedback">
+      <div>
+        <small id="keyInfo" role="status"></small>
+        <small id="lookup" role="status"></small>
+      </div>
+      <button id="dismissKey" class="dismiss" aria-label="Dismiss Spamhaus confirmation" hidden><svg aria-hidden="true"><use href="#statusClose"/></svg></button>
+    </div>
     <hr>
     <label class="choice"><input type="checkbox" id="ok" autocomplete="off"><span>I accept the <a href="https://submit.spamhaus.org/terms-conditions/" target="_blank" rel="noopener noreferrer">Spamhaus terms</a></span></label>
     <small id="termsInfo" role="status"></small>
@@ -56,15 +67,20 @@
       <span class="keystate" role="status" id="orgKeyText">Not configured</span>
     </div>
     <div class="row keylinks"><a href="https://spam.org/register" target="_blank" rel="noopener noreferrer">Create account ↗</a> <a href="https://www.spam.org/api" target="_blank" rel="noopener noreferrer">Get API key ↗</a></div>
-    <input id="orgKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key here">
+    <input id="orgKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your API key">
     <label class="choice"><input type="checkbox" id="orgRemember">Remember on this device</label>
     <div class="pair keyActions">
       <button class="primary" id="orgSave" disabled>Save &amp; Check Key</button>
       <button class="primary" id="orgCheck" hidden>Check API</button>
       <button class="danger" id="orgForget" hidden>Forget Key</button>
     </div>
-    <small id="orgKeyInfo" role="status"></small>
-    <small id="orgLookup" role="status"></small>
+    <div class="keyFeedback">
+      <div>
+        <small id="orgKeyInfo" role="status"></small>
+        <small id="orgLookup" role="status"></small>
+      </div>
+      <button id="orgDismissKey" class="dismiss" aria-label="Dismiss Spam.org confirmation" hidden><svg aria-hidden="true"><use href="#statusClose"/></svg></button>
+    </div>
     <hr>
     <label class="choice"><input type="checkbox" id="orgOk" autocomplete="off"><span>I accept the <a href="https://spam.org/tos" target="_blank" rel="noopener noreferrer">Spam.org terms</a> and acknowledge the <a href="https://www.spam.org/privacy" target="_blank" rel="noopener noreferrer">privacy policy</a></span></label>
     <small id="orgTermsInfo" role="status"></small>
@@ -80,7 +96,7 @@
     <summary><svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg>Gmail</summary>
     <ol>
       <li><b>Capture</b> — Open the email and select <b>⋮ → Show original</b>. Leave the new tab open and click the Mail Report toolbar icon. If Mail Report already has access to the tab, you can also use <b>Capture</b>.</li>
-      <li><b>Paste source</b> — From the original message view, select <b>Copy to clipboard</b>, then select <b>Paste source</b> in Mail Report.</li>
+      <li><b>Paste source</b> — From the original message view, select <b>Copy to clipboard</b>, then click <b>Paste source</b> in Mail Report and paste into the box.</li>
       <li><b>Import .eml</b> — Open the email and select <b>⋮ → Download message</b>. Select <b>Import .eml</b> or drag the saved file into Mail Report.</li>
     </ol>
   </details>
@@ -88,7 +104,7 @@
     <summary><svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg>Outlook.com (Hotmail)</summary>
     <ol>
       <li><b>Capture</b> — Open the email and select <b>⋯ → View → View message source</b>. Leave the source visible and click the Mail Report toolbar icon. If Mail Report already has access to the tab, you can also use <b>Capture</b>.</li>
-      <li><b>Paste source</b> — Select and copy the entire message source, then select <b>Paste source</b> in Mail Report.</li>
+      <li><b>Paste source</b> — Select and copy the entire message source, then click <b>Paste source</b> in Mail Report and paste into the box.</li>
       <li><b>Import .eml</b> — Right-click the email and select <b>Download</b>. Select <b>Import .eml</b> or drag the saved file into Mail Report.</li>
     </ol>
   </details>
@@ -106,7 +122,7 @@
     <div class="tool">
       <button id="pasteToggle" aria-controls="pastePanel" aria-expanded="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5H5v17h14V5h-3M8 12h8M8 16h6"/><rect x="8" y="2" width="8" height="5" rx="1"/></svg>
-        Paste source
+        Paste source <svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg>
       </button>
       <button class="info" id="pasteInfo" aria-label="Paste instructions"><svg aria-hidden="true"><use href="#information"/></svg></button>
     </div>
@@ -119,20 +135,24 @@
     </div>
   </div>
   <section class="panel expand" id="pastePanel" hidden>
-    <label for="paste">Full original source</label>
-    <textarea id="paste" rows="5" autocomplete="off" spellcheck="false" placeholder="Headers, blank line, message body"></textarea>
-    <div class="row space"><button class="link" id="cancelPaste">Cancel</button><button class="primary" id="add">Add to review</button></div>
+    <label for="paste">Paste the original message source to add it to the queue</label>
+    <textarea id="paste" rows="1" autocomplete="off" spellcheck="false" placeholder="Right-click and choose Paste, or press ⌘V / Ctrl+V"></textarea>
   </section>
   <section class="panel expand" id="filePanel" hidden>
     <div id="drop">
-      <strong>Drop .eml messages here</strong>
-      <small>Choose one or several original messages.</small>
+      <strong>Drop .eml files here</strong>
+      <small>Choose one or more .eml files.</small>
       <input hidden type="file" multiple accept=".eml" id="files">
       <button id="choose">Choose files</button>
     </div>
-    <small>Maximum 150 KB per message.</small>
+    <small>Maximum size: 150 KB per message.</small>
   </section>
-  <div id="notice" role="status"></div>
+  <div class="noticeBar">
+    <svg aria-hidden="true"><use id="noticeIcon"/></svg>
+    <div id="notice" role="status"></div>
+    <button id="dismissNotice" class="dismiss" aria-label="Dismiss notification" hidden><svg aria-hidden="true"><use href="#statusClose"/></svg></button>
+  </div>
+  <button class="link" id="dismissImport" hidden>Dismiss import summary</button>
   <small id="deliveryWarning"></small>
   <div class="row space heading">
     <h2>Review queue <span id="count">0</span></h2><button id="clear">Clear all</button>
@@ -144,8 +164,9 @@
   </div>
   <div id="list" aria-label="Queued messages" role="region" tabindex="0"></div>
   <div id="empty">
-    <strong>Capture your first message</strong>
-    <p>Open the original message source in webmail and click the Mail Report toolbar icon. If Mail Report already has access to the tab, you can also use <b>Capture</b>.</p>
+    <strong>Add your first message</strong>
+    <p>Use <b>Capture</b> directly from webmail, <b>Paste source</b> from your clipboard, or <b>Import .eml</b> from your device.</p>
+    <p><em>Tip: Press ⌘V / Ctrl+V to add a copied message directly.</em></p>
     <button id="emptyGuide" class="link">View webmail instructions</button>
   </div>
   <p id="privacy">Each report includes the complete original email. Spam.org may share it with the sender and make the subject public. Skip sensitive mail.</p>
@@ -155,7 +176,7 @@
   <button id="send" class="primary" disabled>Submit Reports</button>
   <footer>
     <button id="openAbout" class="link" aria-haspopup="dialog" aria-controls="about">About</button>
-    · <span id="footerVersion"></span> · Close this window to clear the queue.
+    · <span id="footerVersion"></span> · Closing this window clears the queue.
   </footer>
 </main>
 <aside id="infoPanel" role="dialog" aria-label="Mail Report information" hidden>
@@ -166,26 +187,26 @@
     <p>Repeat for each message you want to report. Duplicate messages already in the queue are skipped.</p>
   </div>
   <div id="pasteTip" hidden>
-    <h3>Paste a message</h3>
-    <p>Copy the complete original message source, including headers and body, then click <b>Paste source</b> or press <b>⌘V / Ctrl+V</b> in Mail Report.</p>
+    <h3>Paste message source</h3>
+    <p>Copy the complete original message source, including headers and body. Click <b>Paste source</b> and paste into the box, or press <b>⌘V / Ctrl+V</b> in the main window. Both add the message to the queue for review.</p>
   </div>
   <div id="fileTip" hidden>
-    <h3>Import saved messages</h3>
+    <h3>Import .eml files</h3>
     <p>Download your emails as .eml files, then select them using <b>Import .eml</b> or drag and drop them into Mail Report.</p>
     <p>Multiple files are supported. Maximum size is 150 KB per message.</p>
   </div>
   <div id="hausTip" hidden>
-    <h3>Improve spam detection</h3>
+    <h3>Spamhaus — Improve spam detection</h3>
     <p>Help identify spam campaigns and improve email filtering worldwide. Spamhaus is Mail Report’s primary reporting service.</p>
   </div>
   <div id="orgTip" hidden>
-    <h3>Escalate persistent abuse</h3>
-    <p>Reserve Spam.org for persistent spam or repeated unsolicited marketing you never subscribed to. File trackable complaints with responsible service providers.</p>
+    <h3>Spam.org — File abuse complaints</h3>
+    <p>Use Spam.org to file trackable complaints about unsolicited email you never subscribed to.</p>
     <p class="caution">Your email may be shared with the sender and the subject made public.</p>
   </div>
   <div id="copTip" hidden>
-    <h3>Report persistent spam</h3>
-    <p>Reserve SpamCop for repeated unsolicited bulk email. Help notify network administrators and improve SpamCop’s blocking list.</p>
+    <h3>SpamCop — Report unsolicited bulk email</h3>
+    <p>Help notify network administrators and contribute to SpamCop’s blocking list.</p>
     <p>Your email is copied to SpamCop’s website, where you review and confirm the report.</p>
   </div>
   <button id="guide" class="link">View webmail instructions →</button>

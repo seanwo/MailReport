@@ -1,4 +1,4 @@
-import {visibleSource} from './core.mjs';
+import {sizeLimitError,visibleSource} from './core.mjs';
 
 const webmail = [
   'https://mail.google.com', 'https://outlook.live.com',
@@ -14,7 +14,7 @@ async function activeSource(){
     webmail.includes(new URL(tab.url).origin))return tab.id;
 }
 
-export function captureControls($,acquire,showError){
+export function captureControls($,acquire,{acquisitionError:showError,acquisitionHint:showHint}){
   const button=$('capture'),label=$('captureLabel'),group=$('captureGroup');
   let active=0;
   function detecting(){
@@ -29,16 +29,17 @@ export function captureControls($,acquire,showError){
       // Toolbar gestures already grant activeTab for this particular tab.
       const id=tabId??await activeSource();
       if(!Number.isInteger(id)){
-        showError('No source found. Open the original in webmail and click the Mail Report toolbar icon.');
+        showHint('No source found. Open the original in webmail and click the Mail Report toolbar icon.');
         return;
       }
       const result=(await chrome.scripting.executeScript({target:{tabId:id},func:visibleSource}))[0]?.result;
-      if(result?.large)showError('This message exceeds the 150 KB limit.');
-      else if(result?.headersOnly)showError('Only headers detected. Import the original .eml file to include the body.');
-      else if(!result?.raw)showError('No source found. Open the full source in the active webmail tab and try again.');
-      else acquire(result.raw);
+      if(result?.large)showError(sizeLimitError);
+      else if(result?.headersOnly)showError('Only headers detected. Import the original .eml file to include the message body.');
+      else if(result?.raw)acquire(result.raw);
+      // The toolbar can also just open or focus the window.
+      else if(tabId==null)showHint('No source found. Open the original message source in webmail and try again.');
     }catch{
-      showError('Capture failed. Reopen the message source and try the toolbar icon or Paste source.');
+      showError('Capture failed. Reopen the original message source or use Paste source.');
     }finally{
       active--;
       detecting();

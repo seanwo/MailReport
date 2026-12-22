@@ -130,7 +130,7 @@ test('only reporting hosts are required, restricted SpamCop access blocks openin
   b.api.permissions.contains=contains;
   await c.open();
   assert.deepEqual(b.accessChecks,[{origins:[home+'*','https://members.spamcop.net/*']}]);
-  assert.equal(c.view.message,'Form filled');
+  assert.equal(c.view.message,'Form ready for review');
 });
 test('two messages use separate tabs, double click and View never refill, close resets only its card',async()=>{
   const b=browser(),a=b.card('first'),c=b.card('second');
@@ -153,7 +153,7 @@ test('login redirects and split form wait with no source passed until the verifi
   b.tabs.create=async opts=>Object.assign(await create(opts),{status:'loading'});
   await c.open();
   await b.complete(1,'login');
-  assert.equal(c.view.message,'Waiting for login');
+  assert.equal(c.view.message,'Waiting for sign-in');
   await b.complete(1,'login','https://members.spamcop.net/mcgi?action=loginform');
   await b.complete(1,'split');
   assert.equal(c.view.phase,'split');

@@ -67,7 +67,7 @@ export function status(row){
 // Count it only once in the result shown after delivery.
 export function queueSummary({summary:counts}){
   if(!counts.failed&&!counts.pending&&!counts.paused){
-    return {text:counts.submitted===1?'✓ Report submitted.':'✓ All '+counts.submitted+' reports submitted.',tone:'ok'};
+    return {text:'All reports submitted.',tone:'ok'};
   }
   const text=Object.entries(counts).filter(([,n])=>n).map(([label,n])=>n+' '+label).join(' · ');
   return {text,tone:counts.failed?'error':''};
@@ -107,6 +107,7 @@ export function plan(rows,orgReady){
 export function submitButton(batch,hausReady,sending){
   if(sending)return {label:'Submitting…',disabled:true};
   if(batch.work.length&&hausReady)return {label:'Submit Reports',disabled:false};
-  if(batch.work.length||batch.paused)return {label:'Review Settings',disabled:false,settings:true};
-  return {label:batch.counts.submitted?'All Reports Submitted':'Submit Reports',disabled:true};
+  if(!batch.work.length&&!batch.paused&&batch.counts.submitted)return {label:'All Reports Submitted',disabled:true};
+  if(!hausReady||batch.paused)return {label:'Review Settings',disabled:false,settings:true};
+  return {label:'Submit Reports',disabled:true};
 }

@@ -109,7 +109,7 @@ header svg{width:15px;height:15px;stroke:#74e9c7}
 #guide{margin-top:12px;border-top:1px solid #d9e3e6;border-radius:0;padding-top:11px;width:100%;justify-content:flex-start}
 .tip{background:#edf8f5;border-left:3px solid #4ca994;border-radius:4px;padding:10px 12px;margin-top:13px;color:#246359;font-size:12px}
 .expand{margin:10px 0 0;max-height:32vh;overflow:auto;padding:12px}
-#paste{margin-bottom:10px;font:12px/1.5 monospace}
+#paste{resize:none;font:12px/1.5 monospace}
 #drop{border:1px dashed #67a797;background:#edf9f5;border-radius:10px;text-align:center;padding:17px;margin-bottom:9px}
 #drop small{margin:5px 0 12px}
 #drop.over,#fileToggle.over{background:#b2f1d9}
@@ -165,12 +165,23 @@ article .scbutton.open{background:#eaf7f3;border-color:#a1cfc4}
 .scstatus.filled::before,.scstatus.login::before,.scstatus.split::before{content:"● "}
 
 /* Feedback and submission */
+#dismissImport{align-self:flex-end}
 #deliveryWarning:not(:empty){color:#923333;margin-top:6px}
-#notice:not(:empty){white-space:pre-wrap;overflow-wrap:anywhere;padding:10px 13px;border-radius:8px;background:#fff1d7;color:#69470e;font-size:13px;margin-top:10px;max-height:15vh;overflow:auto}
-#notice.ok:not(:empty){background:#dff4ec;color:#00634e}
-#notice.duplicate:not(:empty){background:#e5f0ff;color:#225888}
-#notice.error:not(:empty){background:#ffeded;color:#923333}
-#privacy{font-size:12px;line-height:1.5;color:#536b76;border-top:1px solid #d4dfe2;padding-top:11px;margin:12px 0}
+.dismiss{flex:none;width:28px;height:28px;padding:0;border:0;background:transparent;color:inherit;font-size:20px;font-weight:400}
+.dismiss svg,.noticeBar>svg,.keyFeedback svg{stroke:currentColor}
+.noticeBar>svg{width:18px;height:18px}
+.noticeBar:has(#notice:empty)>svg{display:none}
+.keyFeedback small svg{vertical-align:middle;margin-right:5px}
+.keyFeedback .statusCheck,.keyFeedback .dismiss{color:#00735f}
+.dismiss:hover:enabled{background:rgba(0,0,0,.08)}
+.keyFeedback,.noticeBar{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.noticeBar{border-radius:8px;background:#fff1d7;color:#69470e}
+.noticeBar:has(#notice:not(:empty)){margin-top:10px;padding:5px 7px 5px 13px}
+#notice:not(:empty){flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;padding:5px 6px 5px 0;font-size:13px;max-height:15vh;overflow:auto}
+.noticeBar:has(.ok){background:#dff4ec;color:#00634e}
+.noticeBar:has(.hint,.duplicate){background:#e5f0ff;color:#225888}
+.noticeBar:has(.error){background:#ffeded;color:#923333}
+#privacy{text-align:center;font-size:12px;line-height:1.5;color:#536b76;border-top:1px solid #d4dfe2;padding-top:11px;margin:12px 0}
 #reviewTerms{margin-bottom:10px}
 #send{width:100%;padding:12px;font-size:15px}
 #progressText:not(:empty){margin-bottom:5px;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}

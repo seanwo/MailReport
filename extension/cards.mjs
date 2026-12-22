@@ -21,7 +21,7 @@ export function createCard(row,{ui,configure,onChoose,onRemove}){
   const badge=part('span','',destination,'badge');
   ui.info(destination,'haus','About Spamhaus');
   const details=part('details','',sourceLine);
-  const summary=part('summary','Review full source',details);
+  const summary=part('summary','Review original source',details);
   summary.prepend(symbol('chevron'));
   const pre = part('pre','',details);
   details.ontoggle = () => { pre.textContent = details.open ? row.raw : ''; };

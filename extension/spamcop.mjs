@@ -68,7 +68,7 @@ export function spamCopTab(raw, render, api=chrome){
   }
   function reset(){
     detach();
-    if(large)show('large','Too large for SpamCop');
+    if(large)show('large','Message exceeds SpamCop’s size limit');
     else show('idle','Optional');
   }
   function removed(id){if(id===tabId)reset()}
@@ -95,15 +95,15 @@ export function spamCopTab(raw, render, api=chrome){
         state=write?.result;
       }
       switch(state){
-        case 'filled': return show('filled','Form filled');
-        case 'login': return show('login','Waiting for login');
-        case 'split': return show('split','Select all-in-one form in SpamCop');
-        case 'occupied': return show('occupied','Form already contains text');
-        case 'large': return show('large','Too large for SpamCop');
-        default: show('failed','Form unavailable');
+        case 'filled': return show('filled','Form ready for review');
+        case 'login': return show('login','Waiting for sign-in');
+        case 'split': return show('split','Select the all-in-one form in SpamCop');
+        case 'occupied': return show('occupied','The form already contains text');
+        case 'large': return show('large','Message exceeds SpamCop’s size limit');
+        default: show('failed','SpamCop form unavailable');
       }
     }catch{
-      if(token===revision)show('failed','Form unavailable');
+      if(token===revision)show('failed','SpamCop form unavailable');
     }
   }
   async function open(){
@@ -154,8 +154,8 @@ export function spamCopTab(raw, render, api=chrome){
       if(!disposed && initial===revision)await check(current);
     }catch{
       if(disposed || token!==revision)return;
-      if(phase==='filled'){show('filled','Could not focus tab');return}
-      show('failed','Could not open SpamCop');
+      if(phase==='filled'){show('filled','Unable to switch to the SpamCop tab');return}
+      show('failed','Unable to open SpamCop');
     }finally{running=false}
   }
   reset();

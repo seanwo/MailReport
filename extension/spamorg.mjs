@@ -29,7 +29,7 @@ export async function checkOrg(key){
   try{
     const {status,data}=await post(key,'');
     if(status===400 && data?.success===false && data.message===emptyBody)
-      return {ok:true,label:'Spam.org key appears valid. No email sent.'};
+      return {ok:true,label:'Spam.org API key appears valid. No email sent.'};
     return {label:accessError(status) || 'Unable to verify the key (HTTP '+status+'). No email sent.'};
   }catch{return {label:'Unable to verify the key. Check your connection and site access.'}}
 }

@@ -32,7 +32,7 @@ function profile(){
   };
   return state;
 }
-async function launch(state=profile(),installed=manifest){
+async function launch(state=profile(),installed=manifest,hash=''){
   global.innerWidth=520;
   global.innerHeight=743;
   const els={};
@@ -45,7 +45,7 @@ async function launch(state=profile(),installed=manifest){
   }
   global.document={createElementNS:(_,tag)=>Object.assign(new Element(),{tag}),getElementById:k=>els[k],createElement:tag=>Object.assign(new Element(),{tag})};
   global.history={replaceState(){}};
-  global.location={hash:'',pathname:'/report.html'};
+  global.location={hash,pathname:'/report.html'};
   const ctx={els,state,posts:[],checks:0,answers:[],denied:false};
   chrome.runtime.id='local-test';
   chrome.runtime.getManifest=()=>installed;
@@ -80,7 +80,14 @@ async function launch(state=profile(),installed=manifest){
     return Response.json(code===200?{id:'receipt'}:{status:code,message:'unable to parse email content'},{status:code});
   };
   await import('../../extension/report.mjs?window='+(++seq));
-  ctx.add=subject=>{els.paste.value=source(subject);els.add.onclick()};
+  ctx.paste=text=>{
+    if(els.pastePanel.hidden)els.pasteToggle.onclick();
+    let prevented=false;
+    document.onpaste({target:els.paste,clipboardData:{getData:type=>type==='text/plain'?text:''},
+      preventDefault(){prevented=true}});
+    assert.equal(prevented,true);
+  };
+  ctx.add=subject=>ctx.paste(source(subject));
   ctx.accept=async()=>{els.ok.checked=true;await els.ok.onchange()};
   ctx.save=async()=>{els.key.value='demo';els.key.oninput();await els.save.onclick()};
   ctx.send=async(confirm=true)=>{
@@ -98,6 +105,7 @@ async function launch(state=profile(),installed=manifest){
 }
 async function ready(){
   const ctx=await launch();
+  ctx.els.keyToggle.onclick();
   await ctx.save();
   await ctx.accept();
   ctx.els.done.onclick();
@@ -133,8 +141,7 @@ function assertOrgOutcome(card,label){
 const original=name=>source(name)+' Additional content for the minimum message size.';
 function addOrg(ctx,name){
   const {els}=ctx;
-  els.paste.value=original(name);
-  els.add.onclick();
+  ctx.paste(original(name));
   const card=els.list.children[0];
   const box=checkbox(card);
   assert.equal(box.disabled,false);

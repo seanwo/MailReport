@@ -1,6 +1,7 @@
 export const requestTimeout=30000;
 export const validToken=key=>!!key&&/^[!-~]+$/.test(key);
 const MAX=150000;
+export const sizeLimitError='Message exceeds the 150 KB limit.';
 
 // Decode RFC 2047 words only for the review card. Keep the original for every service.
 function decodeWord(charset, encoding, text){
@@ -49,27 +50,29 @@ function displayHeader(value, sender=false){
   return [short,mailbox.slice(0,220)].filter(Boolean).join(' ');
 }
 
+export class IncompleteSourceError extends Error {}
+
 export function inspect(raw){
   const bytes=new TextEncoder().encode(raw).length;
-  if(bytes>MAX) throw Error('This message exceeds the 150 KB limit. No data was sent. Mail Report requires the complete original email and cannot truncate it.');
+  if(bytes>MAX) throw Error(sizeLimitError);
   const [head,...body]=raw.split(/\r?\n\r?\n/);
   if(!body.join('').trim() || !/^from:[ \t]*\S/im.test(head) ||
      !/^(received|date|message-id|return-path):/im.test(head) ||
      !/^[\w-]+:/.test(head) || raw.includes('\0'))
-    throw Error('Full email source required.');
+    throw new IncompleteSourceError('Complete original message source required.');
   const unfolded=head.replace(/\r?\n[ \t]+/g,' ');
   const from=displayHeader(unfolded.match(/^from:(.*)$/im)?.[1]||'',true);
   const subject=displayHeader(unfolded.match(/^subject:(.*)$/im)?.[1]||'')||'(No subject)';
   return {raw,bytes,from,subject,attachment:/^content-disposition:\s*attachment/im.test(raw)};
 }
 export async function readFile(f){
-  if(!/\.eml$/i.test(f.name)) throw Error('Choose a .eml message, not .msg or other files.');
-  if(f.size>MAX)throw Error('Larger than 150 KB. Skipped without truncating.');
+  if(!/\.eml$/i.test(f.name)) throw Error('Select an .eml file.');
+  if(f.size>MAX)throw Error(sizeLimitError);
   let bytes;
   try{bytes=await f.arrayBuffer()}
-  catch{throw Error('Could not read this file.')}
+  catch{throw Error('Unable to read this file.')}
   try{return new TextDecoder('utf-8',{fatal:true}).decode(bytes)}
-  catch{throw Error('Unsupported text encoding. Try the original source view.')}
+  catch{throw Error('Select a UTF-8 .eml file.')}
 }
 // Called by chrome.scripting in an isolated world. No mailbox APIs, cookies or network.
 export function visibleSource(){

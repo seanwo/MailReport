@@ -1,14 +1,14 @@
 {
   "manifest_version":3,
   "name":"Mail Report",
-  "description":"Capture, review and report unwanted email to Spamhaus, Spam.org and SpamCop from Gmail and Outlook.com.",
-  "version":"1.2.3",
+  "description":"Review and report spam from Gmail and Outlook.com (Hotmail) using Spamhaus, Spam.org and SpamCop.",
+  "version":"1.2.4",
   "author":"Sean Wohlgemuth",
   "minimum_chrome_version":"116",
   "permissions":["activeTab","scripting","storage"],
   "host_permissions":["https://submit.spamhaus.org/*","https://api.spam.org/*",
     "https://www.spamcop.net/*","https://members.spamcop.net/*"],
-  "action":{"default_title":"Mail Report • Capture original message"},
+  "action":{"default_title":"Mail Report — Open or capture a message"},
   "icons":{"16":"16.png","32":"32.png","48":"48.png","128":"128.png"},
   "background":{"service_worker":"worker.js"},
   "content_security_policy":{"extension_pages":"script-src 'self'; object-src 'none'; connect-src https://submit.spamhaus.org https://api.spam.org; default-src 'self'; base-uri 'none'; form-action 'none'"}

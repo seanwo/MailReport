@@ -1,13 +1,17 @@
 # Mail Report for Chromium Browsers
 
-Capture and review spam from Gmail or Outlook.com (Hotmail), then report it to Spamhaus. You can include Spam.org on individual messages or prepare a separate report for SpamCop. Mail Report leaves your mailbox unchanged.
+Review and report spam from Gmail and Outlook.com (Hotmail) using Spamhaus, Spam.org and SpamCop. Mail Report leaves your mailbox unchanged.
 
 <p align="center">
   <img src="docs/images/main.screenshot.webp" width="48%" alt="Mail Report review queue with one pending Spamhaus report and optional Spam.org and SpamCop controls">
   <img src="docs/images/settings.screenshot.webp" width="48%" alt="Mail Report settings with separate API key controls, checks and terms for Spamhaus and Spam.org">
 </p>
 
-> These screenshots and instructions show v1.2.3. The [v1.2.2 release](https://github.com/seanwo/MailReport/releases/tag/v1.2.2) uses earlier controls, including **Use key** and **Send to Spamhaus**.
+| Service | What it does | API keys required |
+| --- | --- | --- |
+| Spamhaus | Helps identify spam campaigns and improve email filtering. | Spamhaus |
+| Spam.org (optional) | Files trackable abuse complaints for messages you select. | Spamhaus and Spam.org |
+| [SpamCop](#spamcop-optional) (optional) | Opens a form for you to review and submit on SpamCop’s website. | None |
 
 ## Install
 
@@ -28,16 +32,31 @@ Mail Report requires a desktop browser based on Chromium 116 or later with Manif
 
 ## Add messages
 
-Open an email and leave the original source visible.
+You can add and review messages without an API key. Keep the review window open to build your queue. Use the complete original message source, including the headers and body. The limit is 150,000 bytes (150 KB) per message.
+
+### Capture from webmail
+
+Open the email and display the original message source.
 
 - **Gmail** — Choose **⋮ → Show original** and stay on the new tab.
 - **Outlook.com (Hotmail)** — Choose **⋯ → View → View message source**.
 
-Click the **Mail Report toolbar icon** for each original. This grants temporary access to the tab. If Mail Report already has access, you can also click **Capture** in the review window. It checks the active tab of the last normal browser window you used.
+Click the **Mail Report toolbar icon** for each message. This grants temporary access to the tab. If no source is detected, the icon simply opens or focuses the review window.
 
-Keep the window open to build a queue. Use **Paste source** or paste directly with ⌘V or Ctrl+V. To add UTF-8 files, choose **Import .eml** and select or drop them. The limit is 150,000 bytes (150 KB) per message. Click an information icon beside these controls and choose **View webmail instructions** for provider-specific steps.
+If Mail Report already has access to the tab, you can also click **Capture**. It checks the active tab in the last normal browser window you used.
 
-**Message added** highlights a new card in green. **Already added** scrolls to the existing card and highlights it in blue. Both banners and highlights disappear after three seconds. Mail Report recognizes duplicates across different line endings and folded header indentation. When comparing Capture with Paste, it also treats a nonbreaking space as a regular space. The first original and its status stay unchanged. When you import several files, the banner summarizes additions, skipped duplicates and invalid files.
+### Paste or import
+
+- **Paste source** — Copy the original message source, click **Paste source**, then right-click in the box and choose **Paste**. You can also press ⌘V or Ctrl+V directly in the review window.
+- **Import .eml** — Click **Import .eml**, then **Choose files**, to select one or more UTF-8 .eml files, or drag them into the review window.
+
+For instructions specific to Gmail or Outlook.com, click the information icon beside any of these controls and choose **View webmail instructions**.
+
+### Feedback and duplicates
+
+**Message added** highlights a new card in green. **Already added** highlights the existing card in blue. Mail Report recognizes duplicates even when copying changes line endings or header spacing. It keeps the first original and its reporting status.
+
+Both highlights last three seconds. Click **×** to dismiss a timed notice early. If a multi-file import includes invalid files, the summary stays until you dismiss it or another notice replaces it.
 
 ## Report spam
 
@@ -47,36 +66,37 @@ Reporting spam contributes to abuse prevention and threat intelligence. It does 
 
 ### Set up reporting
 
-Open **Settings** and configure the services you want to use.
+Open **Settings** or click **Review Settings** to finish setup, even with an empty queue.
 
-- **Spamhaus** requires a [Spamhaus API key](https://auth.spamhaus.org/account) and acceptance of the [Spamhaus terms](https://submit.spamhaus.org/terms-conditions/). This is all you need for Spamhaus-only reports.
-- **Spam.org (optional)** also requires its own [API key](https://www.spam.org/api). Review its [terms](https://spam.org/tos) and [privacy policy](https://www.spam.org/privacy) before accepting.
-- **SpamCop (optional)** works independently without either API key. See [SpamCop](#spamcop-optional) below.
+- **Spamhaus** — Get a [Spamhaus API key](https://auth.spamhaus.org/account) and review the [Spamhaus terms](https://submit.spamhaus.org/terms-conditions/).
+- **Spam.org (optional)** — Get a [Spam.org API key](https://www.spam.org/api) and review the [terms](https://spam.org/tos) and [privacy policy](https://www.spam.org/privacy).
 
-For each API service, enter the key, click **Save & Check Key** and check the terms box if you agree. A failed or inconclusive check leaves your previous key in place. To recheck the current key, leave the field blank and click **Check API**.
+For each service you configure, enter its API key, click **Save & Check Key** and check the terms box if you agree. A failed or inconclusive check leaves your previous API key in place. To recheck the current API key, leave the field blank and click **Check API**.
 
-**Remember on this device** moves the current key immediately, even if you’ve typed a replacement. It doesn’t run another check. Terms preferences save independently. **Done** returns to the queue and discards unsaved key edits.
+**Remember on this device** moves the current API key immediately, even if you’ve typed a replacement. It doesn’t run another check. Terms preferences save independently. **Done** returns to the queue and discards unsaved API key edits.
 
 ### Submit to Spamhaus and optionally Spam.org
 
 1. Review the queue. Spamhaus receives each new report with the reason “I received this unsolicited email and suspect it is spam.”
 2. Select **Also submit to Spam.org** only for messages you never subscribed to. The reason is always **Not Subscribed**. This option starts unchecked and requires both services to be configured and a message of at least 100 bytes. Spam.org may share the original with the sender and make the subject public.
 3. Click **Submit Reports**. Review the destinations, reasons and retry counts, then click **Confirm Submission**. If all work is blocked, **Review Settings** takes you to the affected service.
-4. Keep the window open. Progress shows your position in the eligible batch. Messages added after the confirmation opens wait for the next batch.
+4. Keep the review window open. Progress shows your position in the eligible batch. Messages added after the confirmation opens wait for the next batch.
 
 Spam.org receives a selected message only after Spamhaus accepts it or reports a duplicate. At that point the checkbox becomes a status and the choice is locked. If Spamhaus rejects the message, you can still change the choice.
 
 ### Results and retries
 
-The summary covers the whole queue, including new arrivals. **Submitted** means every selected service accepted the report or recognized a duplicate. If a service pauses, other eligible work continues. Check the [Spamhaus Dashboard](https://submit.spamhaus.org/dashboard/) or [Spam.org My Complaints](https://www.spam.org/complaints?f=mine) before retrying uncertain deliveries.
+The summary covers the whole queue, including new arrivals. Each card keeps its result. **Submitted** means every selected service accepted the report or recognized a duplicate.
 
-Losing a required key, consent or access clears unlocked Spam.org choices. Outstanding Spam.org steps appear as **paused** in the summary and stay under **Pending** or **Failed** in the queue. Restore access in **Settings** and click **Done**.
+If a service pauses, other eligible work continues. Check the [Spamhaus Dashboard](https://submit.spamhaus.org/dashboard/) or [Spam.org My Complaints](https://www.spam.org/complaints?f=mine) before retrying uncertain deliveries.
 
-Click **Submit Reports** again to confirm retries alongside new messages. Completed destinations are skipped. Closing the window clears all pending work and retries.
+Losing a required API key, consent or access clears unlocked Spam.org choices. Outstanding Spam.org steps appear as **paused** in the summary and stay under **Pending** or **Failed** in the queue. Restore access in **Settings** and click **Done**.
+
+Click **Submit Reports** again to confirm retries alongside new messages. Completed destinations are skipped. Closing the review window clears all pending work and retries.
 
 ### SpamCop (optional)
 
-Click **Prepare SpamCop** on a message. Sign in to SpamCop if needed. Review the prefilled source, click **Process Spam** and check the recipients before sending. You can use SpamCop without a Spamhaus API key.
+Click **Prepare SpamCop** on a message. Sign in to SpamCop if needed. Review the prefilled source, click **Process Spam** and check the recipients before sending.
 
 Mail Report prepares messages up to 50,000 characters for SpamCop, subject to any smaller limit imposed by the form. Larger messages may still be eligible for Spamhaus and Spam.org.
 
@@ -90,7 +110,7 @@ Mail Report runs locally in your browser. It contains no analytics, advertising 
 
 - **API keys** — By default, each key stays in memory for the current browser session. **Remember on this device** saves it locally using AES-256-GCM encryption. The encryption key resides in the same browser profile, so use this option only on a trusted computer. **Forget Key** removes the key for that service. If an interrupted move leaves storage in an uncertain state, use **Forget Key** and enter the key again.
 - **Preferences** — Mail Report saves each service’s terms acceptance separately in your browser profile.
-- **Messages** — The review queue stays in memory. Closing the Mail Report window clears the queue. A message already copied into a SpamCop tab remains there.
+- **Messages** — The review queue stays in memory. Closing the review window clears the queue. A message already copied into a SpamCop tab remains there.
 
 ### Data sharing
 

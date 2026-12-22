@@ -9,8 +9,45 @@ function skipBatchWait(t){
     ms===1000?setImmediate(fn,...args):schedule(fn,ms,...args));
 }
 
+test('only a fully successful summary expires and refresh cannot revive it',async t=>{
+  const ctx=await ready(),{els}=ctx;
+  t.mock.timers.enable({apis:['setTimeout']});
+  ctx.add('One');
+  ctx.answers.push(400);
+  await ctx.send();
+  t.mock.timers.tick(30000);
+  assert.match(els.notice.textContent,/failed/);
+  await ctx.send();
+  t.mock.timers.tick(4999);
+  assert.equal(els.notice.textContent,'All reports submitted.');
+  els.keyToggle.onclick();els.done.onclick();
+  t.mock.timers.tick(1);
+  assert.equal(els.notice.textContent,'');
+  els.keyToggle.onclick();els.done.onclick();
+  assert.equal(els.notice.textContent,'');
+  counts(els,1,0,1,0);
+  assert.equal(els.send.textContent,'All Reports Submitted');
+});
+
+test('an interrupted batch keeps its dashboard warning through later acquisition feedback',async t=>{
+  const ctx=await ready(),{els}=ctx;
+  ctx.add('One');ctx.add('Two');
+  const schedule=global.setTimeout;
+  t.mock.method(global,'setTimeout',(fn,ms,...args)=>{
+    if(ms===1000)throw Error('interrupted batch');
+    return schedule(fn,ms,...args);
+  });
+  await ctx.send();
+  assert.equal(ctx.posts.length,1);
+  assert.match(els.notice.textContent,/Interrupted.*Spamhaus Dashboard/);
+  ctx.add('Three');
+  assert.equal(els.notice.textContent,'Message added.');
+  assert.match(els.deliveryWarning.textContent,/Interrupted.*Spamhaus Dashboard/);
+});
+
 test('terms start unchecked and cancelling confirmation makes no requests',async()=>{
   const ctx=await launch(), {els}=ctx;
+  els.keyToggle.onclick();
   await ctx.save();
   els.done.onclick();
   ctx.add('First');
@@ -39,7 +76,7 @@ test('newest first, duplicate protection and prior submissions never sent again'
   await ctx.send();
   assert.equal(els.send.textContent,'All Reports Submitted');
   assert.equal(els.notice.className,'ok');
-  assert.equal(els.notice.textContent,'✓ Report submitted.');
+  assert.equal(els.notice.textContent,'All reports submitted.');
   assert.equal(els.ok.checked,true);
   ctx.add('Second');
   counts(els,2,1,1,0);
@@ -50,7 +87,7 @@ test('newest first, duplicate protection and prior submissions never sent again'
   assert.deepEqual(ctx.posts,[source('First'),source('Second')]);
   counts(els,2,0,2,0);
   assert.equal(badge(els.list.children[0]),'Spamhaus · Already reported');
-  assert.equal(els.notice.textContent,'✓ All 2 reports submitted.');
+  assert.equal(els.notice.textContent,'All reports submitted.');
   assert.equal(badge(els.list.children[1]),'Spamhaus · Submitted');
   assert.equal(els.send.disabled,true);
   els.list.children[0].children[0].children[1].onclick();
@@ -105,7 +142,7 @@ test('confirmed batches show progress in submission order and reset on completio
 
 test('Spam.org is optional, default off, disabled and unchecked without a key or acceptance',async()=>{
   const ctx=await ready(),{els}=ctx;
-  els.paste.value=original('First');els.add.onclick();
+  ctx.paste(original('First'));
   const card=els.list.children[0],box=checkbox(card);
   assert.equal(box.disabled,true);
   assert.equal(box.checked,false);

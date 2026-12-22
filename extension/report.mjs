@@ -25,7 +25,7 @@ const org=keyPanel('spamorg',run);
 const ui=views($,()=>{haus.resetInput();org.resetInput()},refresh);
 const canUseOrg=()=>haus.ready()&&org.ready();
 const messages=feedback($);
-const {notice,highlight,acquisitionResult,acquisitionError}=messages;
+const {notice,highlight,acquisitionResult}=messages;
 
 async function run(task){
   if(busy)return;
@@ -121,11 +121,11 @@ function acquire(raw,input='paste'){
     acquisitionResult({[result]:1});
     return true;
   }catch(e){
-    acquisitionError('Unable to add message. '+e.message);
+    acquisitionResult({},[e]);
     return false;
   }
 }
-const captures=captureControls($,raw=>acquire(raw,'capture'),acquisitionError);
+const captures=captureControls($,raw=>acquire(raw,'capture'),messages);
 
 function pastePanel(open){
   panel('pasteToggle','pastePanel',open);
@@ -134,27 +134,29 @@ function pastePanel(open){
     $('paste').focus();
   }
 }
-$('pasteToggle').onclick = () => pastePanel($('pastePanel').hidden);
+$('pasteToggle').onclick = () => $('pastePanel').hidden?pastePanel(true):closePaste();
 $('fileToggle').onclick = () => {
   pastePanel(false);
   panel('fileToggle','filePanel',$('filePanel').hidden);
 };
-$('cancelPaste').onclick = () => {
+function closePaste(){
   $('paste').value='';
   pastePanel(false);
-};
-$('add').onclick = () => {
-  if(acquire($('paste').value)){
-    $('paste').value='';
-    pastePanel(false);
-  }
-};
+  $('pasteToggle').focus();
+}
 document.onpaste = e => {
-  if($('review').hidden||e.target?.closest?.('input,textarea,[contenteditable],dialog'))return;
+  const inPanel=e.target===$('paste');
+  if($('review').hidden||(!inPanel&&e.target?.closest?.('input,textarea,[contenteditable],dialog')))return;
   const text=e.clipboardData?.getData('text/plain');
   if(!text)return;
   e.preventDefault();
-  acquire(text);
+  const accepted=acquire(text);
+  if(!inPanel)return;
+  if(accepted)closePaste();
+  else{
+    $('paste').value='';
+    $('paste').focus();
+  }
 };
 for(const state of ['pending','submitted','failed']){
   $('jump'+state).onclick=()=>{
@@ -190,7 +192,7 @@ async function load(files){
   try{
     for(const f of files){
       try{counts[add(await readFile(f),'file')]++}
-      catch(e){errors.push(e.message)}
+      catch(e){errors.push(e)}
     }
     if(!errors.length)panel('fileToggle','filePanel',false);
     acquisitionResult(counts,errors);
@@ -290,7 +292,8 @@ const submitReports=()=>run(async()=>{
     if(!await confirmBatch(batch))return;
     await deliver(batch);
   }catch{
-    notice(sending?'Interrupted. Check '+dashboards(total(batch.haus),total(batch.org))+' before retrying.':'Could not prepare submission. No email sent.','error');
+    if(sending)messages.finish(['Interrupted. Check '+dashboards(total(batch.haus),total(batch.org))+' before retrying.']);
+    else notice('Could not prepare submission. No email sent.','error');
   }finally{
     sending=false;
     $('progress').hidden=true;
@@ -300,8 +303,7 @@ const submitReports=()=>run(async()=>{
 refresh();
 await Promise.all([haus.init(),org.init()]);
 busy=false;
-if(!haus.hasKey())ui.settings();
-else refresh();
+refresh();
 const tab=Number(location.hash.slice(1));
 history.replaceState(null,'',location.pathname);
 if(tab)void captures.capture(tab);

@@ -1,4 +1,6 @@
 import {readKey,saveKey,forgetKey,IncompleteKeyMove} from './keys.mjs';
+import {symbol} from './views.mjs';
+import {timedDismiss} from './feedback.mjs';
 import {checkHaus} from './spamhaus.mjs';
 import {validToken} from './core.mjs';
 import {checkOrg,orgAccess} from './spamorg.mjs';
@@ -14,20 +16,31 @@ export function keyPanel(service,run){
   const lookup=el('lookup'),save=el('save'),recheck=el('check'),forget=el('forget');
   let present=false,persistent=false,storageError=false,allowed=!org;
 
+  const dismiss=timedDismiss(el('dismissKey'),()=>(present?recheck:key).focus({preventScroll:true}));
+  function clearSuccessLater(field){
+    field.prepend(symbol('statusCheck'));
+    const message=field.textContent;
+    dismiss(3000,()=>{
+      if(field.textContent!==message)return;
+      field.textContent='';
+      field.className='';
+    });
+  }
   function resetLookup(){
+    dismiss();
     lookup.className='';
     lookup.textContent='';
   }
   function resetInput(clearFeedback=true){
     key.value='';
     remember.checked=persistent;
-    key.placeholder=present?'Enter a new key to replace the current key':'Paste your key here';
+    key.placeholder=present?'Paste a new API key to replace the current key':'Paste your API key';
     if(clearFeedback)resetLookup();
     if(!storageError&&(allowed||!present))info.textContent='';
   }
   function update(busy){
     const entered=!!key.value.trim();
-    el('keyText').textContent=storageError?'Storage error':present?(persistent?'Saved on device':'In session'):'Not configured';
+    el('keyText').textContent=storageError?'Storage error':present?(persistent?'Saved on this device':'Saved for this session'):'Not configured';
     el('keyText').className='keystate'+(present&&!storageError?' saved':'');
     forget.hidden=!present&&!storageError;
     forget.disabled=busy||forget.hidden;
@@ -117,13 +130,13 @@ export function keyPanel(service,run){
     if(!token||storageError)return;
     resetLookup();
     if(!validToken(token)){
-      info.textContent='Paste only the token, without spaces or Bearer.';
+      info.textContent='Paste only the API key, without spaces or the Bearer prefix.';
       return;
     }
     const result=await check(token);
     if(!result)return;
     if(!result.category&&!result.ok){
-      info.textContent=present?'Your previous key is unchanged.':'No key saved.';
+      info.textContent=present?'Your previous API key is unchanged.':'No API key was saved.';
       return;
     }
     try{
@@ -131,6 +144,7 @@ export function keyPanel(service,run){
       present=true;
       persistent=remember.checked;
       resetInput(false);
+      clearSuccessLater(lookup);
     }catch(error){
       await load();
       storageFailure(error,'Could not save this key. Check the key status and try again.');
@@ -141,7 +155,8 @@ export function keyPanel(service,run){
       await forgetKey(service);
       present=persistent=storageError=false;
       resetInput();
-      info.textContent='Key removed from this profile.';
+      info.textContent='API key removed from this browser profile.';
+      clearSuccessLater(info);
     }catch{
       await load();
       storageError=true;
@@ -155,7 +170,8 @@ export function keyPanel(service,run){
     lookup.textContent='Checking API…';
     const result=await (org?checkOrg(token):checkHaus(token));
     lookup.className=result.category||result.ok?'ok':'error';
-    lookup.textContent=result.category?'✓ Connected · Category: '+result.category:result.label;
+    lookup.textContent=result.category?'Connected to Spamhaus':result.label;
+    if(lookup.className==='error')lookup.prepend(symbol('statusAlert'));
     return result;
   }
   recheck.onclick=()=>run(async()=>{
@@ -164,11 +180,13 @@ export function keyPanel(service,run){
     try{
       const {apiKey}=await readKey(service);
       if(!apiKey){await load();return}
-      await check(apiKey);
+      const result=await check(apiKey);
+      if(result?.category||result?.ok)clearSuccessLater(lookup);
     }catch(error){
       if(error instanceof IncompleteKeyMove)return storageFailure(error);
       lookup.className='error';
-      lookup.textContent='Could not check the key. No email sent.';
+      lookup.textContent='Unable to verify the API key. No email sent.';
+      lookup.prepend(symbol('statusAlert'));
     }
   });
   return {init,load,ready,focus,resetInput,update,check,hasKey:()=>present};

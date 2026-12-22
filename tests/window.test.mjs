@@ -10,6 +10,66 @@ test('dashboard stays in the header and both guides follow the acquisition order
   for(const part of help.split('<ol>').slice(1))assert.match(part,/Capture[\s\S]*Paste source[\s\S]*Import \.eml/);
 });
 
+test('empty queue offers Review Settings until the Spamhaus key and terms are ready',async()=>{
+  const ctx=await launch(),{els}=ctx;
+  function reviewSettings(target){
+    assert.equal(els.send.textContent,'Review Settings');
+    assert.equal(els.send.disabled,false);
+    els.send.onclick();
+    assert.equal(els.settings.hidden,false);
+    assert.equal(document.activeElement,target);
+  }
+  reviewSettings(els.key);
+  assert.equal(ctx.checks,0);
+  await ctx.save();
+  els.done.onclick();
+  reviewSettings(els.ok);
+  await ctx.accept();
+  els.done.onclick();
+  assert.equal(els.send.textContent,'Submit Reports');
+  assert.equal(els.send.disabled,true);
+  els.keyToggle.onclick();
+  await els.forget.onclick();
+  els.done.onclick();
+  reviewSettings(els.key);
+  assert.equal(ctx.checks,1);
+  assert.deepEqual(ctx.posts,[]);
+  assert.deepEqual(ctx.orgPosts,[]);
+});
+
+test('opening without keys shows Review and keeps the first toolbar capture visible',async()=>{
+  const state=profile();
+  const first=await launch(state);
+  assert.equal(first.els.review.hidden,false);
+  assert.equal(first.els.settings.hidden,true);
+  assert.equal(first.els.send.textContent,'Review Settings');
+  assert.equal(first.els.send.disabled,false);
+  counts(first.els,0,0,0,0);
+  chrome.scripting={executeScript:async()=>[{result:{raw:original('First capture')}}]};
+  const ctx=await launch(state,undefined,'#42'),{els}=ctx;
+  assert.equal(els.review.hidden,false);
+  assert.equal(els.settings.hidden,true);
+  assert.equal(els.send.disabled,false);
+  assert.equal(els.notice.textContent,'Message added.');
+  counts(els,1,1,0,0);
+  assert.equal(ctx.checks,0);
+  assert.deepEqual(ctx.posts,[]);
+  assert.deepEqual(ctx.orgPosts,[]);
+  assert.equal(els.send.textContent,'Review Settings');
+  els.send.onclick();
+  assert.equal(els.settings.hidden,false);
+  assert.equal(document.activeElement,els.key);
+  await ctx.save();
+  els.done.onclick();
+  assert.equal(els.send.disabled,false);
+  assert.equal(els.send.textContent,'Review Settings');
+  counts(els,1,1,0,0);
+  els.keyToggle.onclick();
+  await els.forget.onclick();
+  els.done.onclick();
+  assert.equal(els.send.disabled,false);
+});
+
 test('SpamCop controls work without API key or terms and stay independent of Spamhaus',async()=>{
   const ctx=await launch(),{els}=ctx;
   const listeners=new Set(), sources=[];
@@ -24,8 +84,7 @@ test('SpamCop controls work without API key or terms and stay independent of Spa
   }};
   const original=source('=?UTF-8?B?SGVsbG8g4pyo?=')
     .replace('sender@example.invalid','=?UTF-8?Q?Demo_Team?= <sender@example.invalid>');
-  els.paste.value=original;
-  els.add.onclick();
+  ctx.paste(original);
   const card=els.list.children[0];
   assert.equal(subject(card),'Hello ✨');
   assert.match(card.children.find(el=>el.tag==='small').textContent,/^Demo Team <sender@example\.invalid>/);
@@ -43,11 +102,12 @@ test('SpamCop controls work without API key or terms and stay independent of Spa
   await button.onclick();
   assert.equal(label.textContent,'View SpamCop');
   assert.equal(button.className,'scbutton open');
-  assert.equal(state.textContent,'Form filled');
+  assert.equal(state.textContent,'Form ready for review');
   assert.equal(badge(card),'Spamhaus · Pending');
   counts(els,1,1,0,0);
   assert.equal(ctx.posts.length,0);
-  await ctx.save();await ctx.accept();await ctx.send();
+  els.keyToggle.onclick();await ctx.save();await ctx.accept();els.done.onclick();
+  await ctx.send();
   assert.deepEqual(ctx.posts,[original]);
   assert.equal(badge(card),'Spamhaus · Submitted');
   await button.onclick();
@@ -65,12 +125,11 @@ test('SpamCop controls work without API key or terms and stay independent of Spa
 
 test('large SpamCop source remains eligible for Spamhaus',async()=>{
   const ctx=await ready(),{els}=ctx;
-  els.paste.value=source()+'A'.repeat(50000);
-  els.add.onclick();
+  ctx.paste(source()+'A'.repeat(50000));
   const [controls,status]=els.list.children[0].children.at(-1).children;
   const button=controls.children[0];
   assert.equal(button.disabled,true);
-  assert.equal(status.textContent,'Too large for SpamCop');
+  assert.equal(status.textContent,'Message exceeds SpamCop’s size limit');
   assert.equal(els.send.disabled,false);
   await ctx.send();
   assert.equal(ctx.posts[0],source()+'A'.repeat(50000));
@@ -82,6 +141,8 @@ test('clear confirmation protects a message captured after opening the dialog',a
   els.clear.onclick();
   await ctx.capture({raw:original('Second')});
   els.clearConfirm.onclick();
+  assert.equal(els.noticeIcon.attributes.href,'#statusAlert');
+  assert.match(els.notice.textContent,/Queue changed/);
   counts(els,2,2,0,0);
 });
 
@@ -93,7 +154,7 @@ test('footer and About show the installed version even for unpublished builds',a
   assert.equal(els.copyrightName.textContent,installed.author);
   assert.equal(manifest.author,'Sean Wohlgemuth');
   const footer=html.match(/<footer>[\s\S]*?<\/footer>/)[0];
-  assert.ok(footer.includes('Close this window to clear the queue.'));
+  assert.ok(footer.includes('Closing this window clears the queue.'));
   assert.doesNotMatch(footer,/<a\b/);
   const about=html.match(/<dialog id="about"[\s\S]*?<\/dialog>/)[0];
   const repo='https://github.com/seanwo/MailReport';

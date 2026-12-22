@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {visibleSource} from '../extension/core.mjs';
-import {source,ready,badge,subject,counts,checkbox,original,addOrg,enableOrg,browser} from './helpers/window.mjs';
+import {profile,launch,source,ready,badge,subject,counts,checkbox,original,addOrg,enableOrg,browser} from './helpers/window.mjs';
 
 test('capture failure never opens help and successful capture leaves explicit help choice intact',async()=>{
   const ctx=await ready(),{els}=ctx;
@@ -17,6 +17,55 @@ test('capture failure never opens help and successful capture leaves explicit he
   counts(els,1,1,0,0);
 });
 
+test('paste box accepts one complete original per paste, closes and never submits',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  assert.equal(els.add,undefined);
+  els.pasteToggle.onclick();
+  assert.equal(document.activeElement,els.paste);
+  els.paste.value='existing text';
+  ctx.paste('incomplete');
+  counts(els,0,0,0,0);
+  assert.equal(els.pastePanel.hidden,false);
+  assert.equal(els.paste.value,'');
+  assert.equal(document.activeElement,els.paste);
+  assert.equal(els.pasteToggle.attributes['aria-expanded'],'true');
+  assert.match(els.notice.textContent,/Complete original message source required/);
+  for(const result of ['Message added.','Already added.']){
+    ctx.paste(original('Retry'));
+    counts(els,1,1,0,0);
+    assert.equal(els.notice.textContent,result);
+    assert.equal(els.paste.value,'');
+    assert.equal(els.pastePanel.hidden,true);
+    assert.equal(els.pasteToggle.attributes['aria-expanded'],'false');
+    assert.equal(document.activeElement,els.pasteToggle);
+  }
+  ctx.paste('invalid');
+  assert.equal(els.cancelPaste,undefined);
+  els.paste.value='leftover text';
+  els.pasteToggle.onclick();
+  assert.equal(els.pasteToggle.attributes['aria-expanded'],'false');
+  assert.equal(els.paste.value,'');
+  assert.equal(els.pastePanel.hidden,true);
+  assert.equal(document.activeElement,els.pasteToggle);
+  assert.deepEqual(ctx.posts,[]);
+  assert.deepEqual(ctx.orgPosts,[]);
+  assert.deepEqual(ctx.permissions,[]);
+});
+
+test('settings, dialogs and other editable controls keep native paste',async()=>{
+  const {els}=await ready();
+  const nativePaste=target=>document.onpaste({target,
+    clipboardData:{getData:()=>assert.fail('Read unrelated paste')},
+    preventDefault:()=>assert.fail('Blocked native paste')});
+  els.keyToggle.onclick();
+  nativePaste(els.key);
+  els.done.onclick();
+  for(const field of ['input','textarea','[contenteditable]','dialog']){
+    nativePaste({closest:selector=>selector.split(',').includes(field)});
+  }
+  counts(els,0,0,0,0);
+});
+
 test('paste, file picker and drag and drop retain distinct messages without submitting',async()=>{
   const ctx=await ready(),{els}=ctx;
   assert.equal(els.pastePanel.hidden,true);
@@ -28,16 +77,17 @@ test('paste, file picker and drag and drop retain distinct messages without subm
   await els.files.onchange();
   counts(els,2,2,0,0);
   assert.equal(els.filePanel.hidden,true);
-  assert.equal(els.notice.textContent,'✓ 2 added.');
+  assert.equal(els.notice.textContent,'2 added.');
   assert.ok(els.list.children.every(card=>card.attributes['data-capture']==='added'));
   await document.ondrop({preventDefault(){},dataTransfer:{files:[new File([source('Three')],'three.eml')]}});
-  assert.equal(els.notice.textContent,'✓ Message added.');
+  assert.equal(els.notice.textContent,'Message added.');
+  assert.equal(els.noticeIcon.attributes.href,'#statusCheck');
   assert.equal(els.list.children[0].attributes['data-capture'],'added');
   const event={clipboardData:{getData:()=>source('Four')},preventDefault(){},target:{closest:()=>true}};
   document.onpaste(event);counts(els,3,3,0,0);
   event.target.closest=()=>false;document.onpaste(event);
   counts(els,4,4,0,0);
-  assert.equal(els.notice.textContent,'✓ Message added.');
+  assert.equal(els.notice.textContent,'Message added.');
   assert.equal(els.list.children[0].attributes['data-capture'],'added');
   assert.equal(ctx.posts.length,0);
 });
@@ -109,7 +159,7 @@ test('Capture uses the active tab of the last normal window and ignores rapid cl
   assert.deepEqual(calls,[23]);
   assert.equal(els.capture.disabled,false);
   assert.equal(els.captureLabel.textContent,'Capture');
-  assert.equal(els.notice.textContent,'✓ Message added.');
+  assert.equal(els.notice.textContent,'Message added.');
   assert.equal(els.notice.className,'ok');
   const first=els.list.children[0];
   assert.equal(first.attributes['data-capture'],'added');
@@ -120,7 +170,7 @@ test('Capture uses the active tab of the last normal window and ignores rapid cl
   counts(els,2,1,1,0);
   assert.equal(els.list.scrollTop,140);
   assert.equal(els.captureLabel.textContent,'Capture');
-  assert.equal(els.notice.textContent,'✓ Already added.');
+  assert.equal(els.notice.textContent,'Already added.');
   assert.equal(els.notice.className,'duplicate');
   assert.equal(first.attributes['data-capture'],'duplicate');
   assert.equal(badge(first),'Spamhaus · Submitted');
@@ -128,19 +178,66 @@ test('Capture uses the active tab of the last normal window and ignores rapid cl
   assert.deepEqual(ctx.posts,[original('From browser')]);
 });
 
+test('toolbar opens quietly without a source and leaves existing feedback intact on reuse',async()=>{
+  const state=profile(),tabs=[];
+  chrome.scripting={executeScript:async({target})=>{
+    tabs.push(target.tabId);
+    return [{result:{}}];
+  }};
+  const ctx=await launch(state,undefined,'#42'),{els}=ctx;
+  assert.deepEqual(tabs,[42]);
+  assert.equal(els.capture.disabled,false);
+  assert.equal(els.notice.textContent||'','');
+  assert.equal(els.review.hidden,false);
+  ctx.add('Pasted');
+  await ctx.capture({});
+  assert.equal(els.notice.textContent,'Message added.');
+  assert.equal(els.notice.className,'ok');
+  counts(els,1,1,0,0);
+  assert.deepEqual(ctx.posts,[]);
+});
+
+test('Capture hints last three seconds and single source errors last five',async t=>{
+  const ctx=await ready(),{els}=ctx;
+  t.mock.timers.enable({apis:['setTimeout']});
+  browser(ctx,{id:23,url:'https://outlook.live.com/'});
+  chrome.scripting.executeScript=async()=>[{result:{}}];
+  await els.capture.onclick();
+  assert.equal(els.notice.className,'hint');
+  assert.equal(els.noticeIcon.attributes.href,'#information');
+  assert.equal(els.notice.textContent,'No source found. Open the original message source in webmail and try again.');
+  t.mock.timers.tick(2999);
+  assert.match(els.notice.textContent,/No source found/);
+  t.mock.timers.tick(1);
+  assert.equal(els.notice.textContent,'');
+  for(const attempt of [
+    ()=>ctx.capture({headersOnly:true}),
+    ()=>ctx.capture({large:true}),
+    ()=>ctx.paste('x'.repeat(150001)),
+    ()=>document.ondrop({preventDefault(){},dataTransfer:{files:[new File(['bad'],'wrong.txt')]}})
+  ]){
+    await attempt();
+    t.mock.timers.tick(4999);
+    assert.equal(els.notice.className,'error');
+    assert.ok(els.notice.textContent);
+    t.mock.timers.tick(1);
+    assert.equal(els.notice.textContent,'');
+  }
+});
+
 test('masked, unsupported and discarded tabs replace stale notices without reading the page',async()=>{
   for(const tab of [{id:23},{id:23,url:'https://mail.google.com.example.invalid/mail/'},
     {id:23,url:'https://mail.google.com/',discarded:true},undefined]){
     const ctx=await ready(),{els}=ctx;
     const calls=browser(ctx,tab);
-    els.paste.value='invalid';els.add.onclick();
-    assert.match(els.notice.textContent,/Full email source required/);
+    ctx.paste('invalid');
+    assert.match(els.notice.textContent,/Complete original message source required/);
     await els.capture.onclick();
     assert.deepEqual(calls,[]);
     assert.equal(els.capture.disabled,false);
     assert.equal(els.captureLabel.textContent,'Capture');
-    assert.match(els.notice.textContent,/No source found/);
-    assert.equal(els.notice.className,'error');
+    assert.match(els.notice.textContent,/No source found.*toolbar icon/);
+    assert.equal(els.notice.className,'hint');
     counts(els,0,0,0,0);
     assert.deepEqual(ctx.permissions,[]);
     await ctx.capture({raw:original('Toolbar')});
@@ -159,7 +256,7 @@ test('capture errors stay local, re-enable the button and never display browser 
   assert.equal(els.capture.disabled,false);
   await ctx.capture({large:true});
   assert.equal(els.captureLabel.textContent,'Capture');
-  assert.match(els.notice.textContent,/150 KB/);
+  assert.equal(els.notice.textContent,'Message exceeds the 150 KB limit.');
   await ctx.capture({headersOnly:true});
   assert.match(els.notice.textContent,/Only headers/);
   counts(els,0,0,0,0);
@@ -168,14 +265,13 @@ test('capture errors stay local, re-enable the button and never display browser 
 test('Paste source then Capture recognizes different line endings and keeps the pasted original',async()=>{
   const ctx=await ready(),{els}=ctx;
   const pasted=original('From browser').replaceAll('\r\n','\n')+'\n';
-  els.paste.value=pasted;
-  els.add.onclick();
+  ctx.paste(pasted);
   const card=els.list.children[0];
   browser(ctx,{id:23,url:'https://mail.google.com/mail/u/0/?view=om'});
   await els.capture.onclick();
   counts(els,1,1,0,0);
   assert.equal(els.captureLabel.textContent,'Capture');
-  assert.equal(els.notice.textContent,'✓ Already added.');
+  assert.equal(els.notice.textContent,'Already added.');
   assert.equal(els.notice.className,'duplicate');
   assert.equal(els.list.children[0],card);
   assert.equal(card.attributes['data-capture'],'duplicate');
@@ -192,8 +288,7 @@ test('toolbar capture, clipboard, manual paste and file import share one duplica
   await ctx.capture({raw});
   const copy=raw.replaceAll('\r\n','\n').replace('Same message','Same\n\tmessage');
   document.onpaste({clipboardData:{getData:()=>copy},preventDefault(){},target:{closest:()=>false}});
-  els.paste.value=copy;
-  els.add.onclick();
+  ctx.paste(copy);
   els.files.files=[new File([copy+'\n'],'same.eml')];
   await els.files.onchange();
   counts(els,1,1,0,0);
@@ -203,7 +298,7 @@ test('toolbar capture, clipboard, manual paste and file import share one duplica
   await ctx.capture({raw:copy});
   counts(els,1,1,0,0);
   assert.equal(els.captureLabel.textContent,'Capture');
-  assert.equal(els.notice.textContent,'✓ Message added.');
+  assert.equal(els.notice.textContent,'Message added.');
   assert.equal(els.notice.className,'ok');
 });
 
@@ -237,7 +332,7 @@ test('paste and file duplicates scroll to the original and restart the three-sec
   t.mock.timers.enable({apis:['setTimeout']});
   ctx.add('First');
   const card=els.list.children[0];
-  assert.equal(els.notice.textContent,'✓ Message added.');
+  assert.equal(els.notice.textContent,'Message added.');
   assert.equal(card.attributes['data-capture'],'added');
   t.mock.timers.tick(2000);
   ctx.add('Second');
@@ -251,7 +346,7 @@ test('paste and file duplicates scroll to the original and restart the three-sec
     els.list.scrollTop=0;
     await repeat();
     assert.equal(els.list.scrollTop,125);
-    assert.equal(els.notice.textContent,'✓ Already added.');
+    assert.equal(els.notice.textContent,'Already added.');
     assert.equal(els.notice.className,'duplicate');
     assert.equal(card.attributes['data-capture'],'duplicate');
     t.mock.timers.tick(1000);
@@ -265,63 +360,108 @@ test('paste and file duplicates scroll to the original and restart the three-sec
   counts(els,2,2,0,0);
 });
 
-test('imports summarize additions, duplicates and invalid files without exposing filenames',async()=>{
+test('imports summarize additions, duplicates and invalid files without exposing filenames',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
   const ctx=await ready(),{els}=ctx;
   const file=name=>new File([source(name)],name+'.eml');
   ctx.add('Existing');
   const existing=els.list.children[0];
   els.files.files=[file('One'),file('Two'),file('Three'),file('Existing')];
   await els.files.onchange();
-  assert.equal(els.notice.textContent,'✓ 3 added · 1 duplicate skipped.');
+  assert.equal(els.notice.textContent,'3 added · 1 duplicate skipped.');
   assert.equal(els.notice.className,'ok');
   assert.equal(existing.attributes['data-capture'],'duplicate');
   els.files.files=[file('One'),file('Two')];
   await els.files.onchange();
-  assert.equal(els.notice.textContent,'✓ 2 duplicates skipped.');
+  assert.equal(els.notice.textContent,'2 duplicates skipped.');
   assert.equal(els.notice.className,'duplicate');
   els.files.files=[file('Four'),file('Two'),new File(['bad'],'private.eml'),new File(['bad'],'private.txt')];
   await els.files.onchange();
+  t.mock.timers.tick(30000);
   assert.match(els.notice.textContent,/1 added · 1 duplicate skipped · 2 invalid/);
-  assert.match(els.notice.textContent,/Full email source required/);
-  assert.match(els.notice.textContent,/Choose a .eml/);
+  assert.match(els.notice.textContent,/Complete original message source required/);
+  assert.match(els.notice.textContent,/Select an \.eml file\./);
   assert.doesNotMatch(els.notice.textContent,/private/);
   assert.equal(els.notice.className,'error');
+  assert.equal(els.dismissNotice.hidden,true);
+  assert.equal(els.dismissImport.hidden,false);
+  els.dismissImport.onclick();
+  assert.equal(els.dismissImport.hidden,true);
+  assert.equal(els.notice.textContent,'');
   counts(els,5,5,0,0);
   assert.equal(ctx.posts.length,0);
 });
 
-test('incomplete originals give the same banner across inputs and keep the paste draft',async()=>{
+test('incomplete originals give the same banner across inputs and leave the paste box empty',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
   const ctx=await ready(),{els}=ctx;
   const bad='incomplete private text';
-  els.pasteToggle.onclick();
-  els.paste.value=bad;
   for(const attempt of [
-    ()=>els.add.onclick(),
+    ()=>ctx.paste(bad),
     ()=>document.onpaste({clipboardData:{getData:()=>bad},preventDefault(){}}),
     ()=>ctx.capture({raw:bad}),
     ()=>document.ondrop({preventDefault(){},dataTransfer:{files:[new File([bad],'private.eml')]}})
   ]){
     els.notice.textContent='';
     await attempt();
-    assert.equal(els.notice.textContent,'✗ Unable to add message. Full email source required.');
+    t.mock.timers.tick(2999);
     assert.equal(els.notice.className,'error');
-    assert.equal(els.paste.value,bad);
+    assert.equal(els.notice.textContent,'Complete original message source required.');
+    t.mock.timers.tick(1);
+    assert.equal(els.notice.textContent,'');
+    assert.equal(document.activeElement,els.paste);
+    assert.equal(els.paste.value,'');
     assert.equal(els.pastePanel.hidden,false);
   }
   counts(els,0,0,0,0);
 });
 
-test('acquisition feedback keeps delivery warnings visible until the next submission',async()=>{
+test('dismissing a timed error keeps paste ready and leaves the next banner on its own timer',async t=>{
+  const ctx=await ready(),{els}=ctx;
+  t.mock.timers.enable({apis:['setTimeout']});
+  assert.equal(els.dismissNotice.hidden,true);
+  ctx.paste('incomplete');
+  assert.equal(els.dismissNotice.hidden,false);
+  assert.equal(els.noticeIcon.attributes.href,'#statusAlert');
+  assert.equal(els.notice.textContent,'Complete original message source required.');
+  t.mock.timers.tick(1000);
+  els.dismissNotice.focus();
+  els.dismissNotice.onclick();
+  assert.equal(els.notice.textContent,'');
+  assert.equal(els.dismissNotice.hidden,true);
+  assert.equal(document.activeElement,els.paste);
+  ctx.add('Retry');
+  t.mock.timers.tick(2999);
+  assert.equal(els.notice.textContent,'Message added.');
+  assert.equal(els.dismissNotice.hidden,false);
+  t.mock.timers.tick(1);
+  assert.equal(els.dismissNotice.hidden,true);
+  counts(els,1,1,0,0);
+});
+
+test('acquisition feedback keeps delivery warnings visible until the next submission',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
   const ctx=await ready(),{els}=ctx;
   ctx.add('First');
   ctx.answers.push(429);
   await ctx.send();
+  assert.equal(els.dismissNotice.hidden,true);
   await ctx.capture({raw:source('First')});
-  assert.equal(els.notice.textContent,'✓ Already added.');
+  assert.equal(els.notice.textContent,'Already added.');
+  assert.equal(els.noticeIcon.attributes.href,'#information');
+  assert.equal(els.dismissNotice.hidden,false);
+  els.dismissNotice.onclick();
+  assert.equal(els.notice.textContent,'');
+  t.mock.timers.tick(30000);
+  assert.equal(els.notice.textContent,'');
   assert.match(els.deliveryWarning.textContent,/Rate limited/);
   await ctx.send();
   assert.equal(els.deliveryWarning.textContent,'');
-  assert.equal(els.notice.textContent,'✓ Report submitted.');
+  assert.equal(els.notice.textContent,'All reports submitted.');
+  assert.equal(els.dismissNotice.hidden,false);
+  els.dismissNotice.onclick();
+  assert.equal(els.notice.textContent,'');
+  counts(els,1,0,1,0);
 });
 
 test('multipart header indentation matches in either order without changing body or attachment data',async()=>{
@@ -338,11 +478,11 @@ test('multipart header indentation matches in either order without changing body
   const copy=raw.replaceAll('\r\n','\n').replace('\n\tname=', '\n    name=').replace('\n\tfilename=', ' filename=');
   for(const captureFirst of [true,false]){
     const ctx=await ready(),{els}=ctx;
-    const paste=()=>{els.paste.value=copy;els.add.onclick()};
+    const paste=()=>{ctx.paste(copy)};
     if(captureFirst){await ctx.capture({raw});paste()}
     else{paste();await ctx.capture({raw})}
     counts(els,1,1,0,0);
-    assert.equal(els.notice.textContent,'✓ Already added.');
+    assert.equal(els.notice.textContent,'Already added.');
     await ctx.capture({raw:raw.replaceAll('\n\t','\n\u00a0').replace('\n boundary','\n\u00a0boundary')});
     counts(els,1,1,0,0);
     await ctx.send();
@@ -361,19 +501,22 @@ test('acquisition banners expire with highlights without clearing a newer result
   ctx.add('First');
   const card=els.list.children[0];
   t.mock.timers.tick(2999);
-  assert.equal(els.notice.textContent,'✓ Message added.');
+  assert.equal(els.notice.textContent,'Message added.');
   t.mock.timers.tick(1);
   assert.equal(card.attributes['data-capture'],undefined);
   assert.equal(els.notice.textContent,'');
   ctx.add('First');
   t.mock.timers.tick(1000);
-  els.paste.value='invalid';els.add.onclick();
+  ctx.paste('invalid');
+  t.mock.timers.tick(2500);
+  assert.match(els.notice.textContent,/Complete original message source required/);
+  ctx.paste('x'.repeat(150001));
   t.mock.timers.tick(3000);
-  assert.match(els.notice.textContent,/Full email source required/);
+  assert.equal(els.notice.textContent,'Message exceeds the 150 KB limit.');
   ctx.add('First');
   await ctx.send();
   t.mock.timers.tick(3000);
-  assert.equal(els.notice.textContent,'✓ Report submitted.');
+  assert.equal(els.notice.textContent,'All reports submitted.');
 });
 
 test('Capture and Paste recognize a nonbreaking space in a MIME part in either order',async()=>{
@@ -385,7 +528,7 @@ test('Capture and Paste recognize a nonbreaking space in a MIME part in either o
   const pasted=captured.replaceAll('\r\n','\n').replace('\u00a0',' ');
   for(const captureFirst of [true,false]){
     const ctx=await ready(),{els}=ctx;
-    const paste=()=>{els.paste.value=pasted;els.add.onclick()};
+    const paste=()=>{ctx.paste(pasted)};
     if(captureFirst)await ctx.capture({raw:captured});
     else paste();
     const first=els.list.children[0];
@@ -393,7 +536,7 @@ test('Capture and Paste recognize a nonbreaking space in a MIME part in either o
     else await ctx.capture({raw:captured});
     counts(els,1,1,0,0);
     assert.equal(els.list.children[0],first);
-    assert.equal(els.notice.textContent,'✓ Already added.');
+    assert.equal(els.notice.textContent,'Already added.');
     assert.equal(first.attributes['data-capture'],'duplicate');
     await ctx.send();
     assert.deepEqual(ctx.posts,[captureFirst?captured:pasted]);
@@ -410,7 +553,7 @@ test('space substitution never ignores a changed payload or folds two distinct f
   }
   counts(els,5,5,0,0);
   document.onpaste({clipboardData:{getData:()=>raw},preventDefault(){}});
-  assert.equal(els.notice.textContent,'✓ Already added.');
+  assert.equal(els.notice.textContent,'Already added.');
   els.clear.onclick();els.clearConfirm.onclick();
   els.files.files=[new File([raw],'first.eml'),new File([nbsp],'second.eml')];
   await els.files.onchange();
@@ -429,7 +572,7 @@ test('file-first duplicates remember matching Capture and Paste paths in either 
     else{paste(raw);await ctx.capture({raw:variant})}
     counts(els,1,1,0,0);
     assert.equal(els.list.children[0],card);
-    assert.equal(els.notice.textContent,'✓ Already added.');
+    assert.equal(els.notice.textContent,'Already added.');
     await ctx.send();
     assert.deepEqual(ctx.posts,[raw]);
     els.files.files=[new File([variant],'different.eml')];
