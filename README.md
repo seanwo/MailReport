@@ -82,6 +82,8 @@ If **Capture** cannot find the message source, use **Paste source** or **Import 
 - **Paste source** — Copy the original source, click **Paste source**, and paste it into the box. You can also press <kbd>⌘</kbd> + <kbd>V</kbd> or <kbd>Ctrl</kbd> + <kbd>V</kbd> directly in the review window.
 - **Import .eml** — Click **Import .eml** → **Choose files** or drag one or more UTF-8 .eml files into the review window.
 
+In **Proton Mail**, open the message and choose **⋯ → Export** under the sender’s details. Use **Import .eml** to load the exported file. **View headers** leaves out the message body.
+
 For help with your webmail provider, click the information icon beside any of the three controls and choose **View webmail instructions**.
 
 ## Report spam

@@ -20,7 +20,7 @@ Review and report unwanted email to multiple spam and abuse reporting services f
 
 Add messages
 • Capture — Open “Show original” in Gmail or “View message source” in Outlook.com (Hotmail), then click the SpamBeacon toolbar icon to grant temporary access to the active tab. After you accept the first-use privacy notice, SpamBeacon checks the tab’s address and looks for visible or selected message source on supported webmail pages.
-• Paste source or Import .eml — Use these options with any email provider or app that lets you copy the complete original message source or export it as a UTF-8 .eml file.
+• Paste source or Import .eml — Use these options with any email provider or app that lets you copy the complete original message source or export it as a UTF-8 .eml file. In Proton Mail, choose More (⋯) → Export, then use Import .eml in SpamBeacon.
 
 Supported reporting services
 • Spamhaus — Review the queued messages and confirm the batch to send them to Spamhaus. You’ll need a Spamhaus account and API key.

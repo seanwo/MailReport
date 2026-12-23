@@ -62,6 +62,13 @@ async function launch(state=profile(),installed=manifest,hash=''){
     el.hidden=/\shidden\b/.test(markup);
     el.disabled=/\sdisabled\b/.test(markup);
   }
+  const help=html.split('id="help"')[1].split('</section>')[0];
+  const providers=Array.from(help.matchAll(/<details\b[^>]*>/g),([tag])=>
+    Object.assign(new Element(),{open:/\sopen\b/.test(tag)}));
+  els.help.querySelectorAll=selector=>{
+    assert.equal(selector,'details');
+    return providers;
+  };
   for(const id of ['privacy','confirmTitle','confirmSend']){
     els[id].textContent=html.match(new RegExp('id="'+id+'"[^>]*>([^<]+)'))[1];
   }

@@ -170,7 +170,7 @@ test('toolbar, Capture and injected source reader agree on supported webmail ori
   ctx.els.done.click();
   assert.deepEqual(beforeCapture,[]);
   document.getSelection=()=>raw;
-  for(const origin of [...supported,'http://mail.google.com','https://outlook.live.com.invalid','https://example.invalid']){
+  for(const origin of [...supported,'http://mail.google.com','https://outlook.live.com.invalid','https://mail.proton.me','https://example.invalid']){
     const allowed=supported.includes(origin);
     const tab={id:23,url:origin+'/'};
     click(tab);
@@ -708,6 +708,7 @@ test('file picker and drag indicators stay local to Review',async t=>{
 
 test('webmail headings and file size guidance match the supported providers and byte limit',async()=>{
   const {els}=await ready();
+  assert.equal(els.protonName.textContent,'Proton Mail');
   assert.equal(els.gmailName.textContent,'Gmail');
   assert.equal(els.outlookName.textContent,'Outlook.com (Hotmail)');
   assert.equal(els.fileLimit.textContent,'150 KB');

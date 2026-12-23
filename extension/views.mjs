@@ -105,6 +105,13 @@ export function views($,resetKeys,refresh){
     }
   }
   $('keyToggle').onclick=()=>view('settings',$('keyToggle'));
+  const instructions=$('help').querySelectorAll('details');
+  for(const section of instructions){
+    section.ontoggle=()=>{
+      if(!section.open)return;
+      for(const other of instructions)if(other!==section)other.open=false;
+    };
+  }
   $('guide').onclick=()=>view('help',trigger);
   $('emptyGuide').onclick=()=>view('help',$('captureInfo'));
   $('done').onclick=()=>view(null);

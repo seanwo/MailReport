@@ -45,8 +45,16 @@ test('dashboard stays in the header and both guides follow the acquisition order
     ['Spam.org My Complaints ↗','https://www.spam.org/complaints?f=mine']
   ]);
   const help=html.split('id="help"')[1].split('</section>')[0];
-  assert.equal((help.match(/<ol>/g)||[]).length,2);
-  for(const part of help.split('<ol>').slice(1))assert.match(part,/Capture[\s\S]*Paste source[\s\S]*Import \.eml/);
+  const instructions=help.match(/<details>[\s\S]*?<\/details>/g);
+  assert.equal(instructions.length,3);
+  for(const part of instructions){
+    const methods=[...part.matchAll(/<li><b>(.*?)<\/b>/g)].map(match=>match[1]);
+    assert.deepEqual(methods,['Capture','Paste source','Import .eml']);
+  }
+  const proton=instructions.find(part=>part.includes('protonName'));
+  assert.match(proton,/Capture<\/b> — Unsupported.*message source/);
+  assert.match(proton,/Paste source<\/b> — Unsupported.*View headers.*message body/);
+  assert.match(proton,/Import \.eml<\/b> — .*Export.*Import \.eml/);
 });
 
 test('empty queue offers Review Settings until the Spamhaus key and terms are ready',async()=>{
@@ -293,6 +301,25 @@ test('Tab and Shift+Tab close information at its boundaries and return focus to 
       assert.equal(document.activeElement,trigger);
     }
   }
+});
+
+test('webmail instructions allow one open provider or none',async()=>{
+  const {els}=await ready();
+  els.emptyGuide.click();
+  const providers=els.help.querySelectorAll('details');
+  const opened=()=>providers.filter(section=>section.open);
+  assert.equal(providers.length,3);
+  assert.deepEqual(opened(),[]);
+  for(const section of providers){
+    section.open=true;
+    section.ontoggle();
+    assert.equal(opened().length,1);
+    assert.equal(opened()[0],section);
+  }
+  const last=providers.at(-1);
+  last.open=false;
+  last.ontoggle();
+  assert.deepEqual(opened(),[]);
 });
 
 test('settings and shared help replace the review view and preserve its queue and scroll',async()=>{

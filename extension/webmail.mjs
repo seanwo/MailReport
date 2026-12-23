@@ -2,7 +2,8 @@ export const webmailProviders=[
   {id:'gmail',name:'Gmail',origins:['https://mail.google.com']},
   {id:'outlook',name:'Outlook.com (Hotmail)',origins:[
     'https://outlook.live.com','https://outlook.office.com','https://outlook.office365.com'
-  ]}
+  ]},
+  {id:'proton',name:'Proton Mail',origins:[]} // File import only.
 ];
 
 export function webmailTarget(origin){
