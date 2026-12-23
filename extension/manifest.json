@@ -2,7 +2,7 @@
   "manifest_version":3,
   "name":"SpamBeacon",
   "description":"Report spam. Help stop it at the source. Review and report unwanted email to multiple spam and abuse reporting services.",
-  "version":"1.3.1",
+  "version":"1.3.2",
   "author":"Sean Wohlgemuth",
   "minimum_chrome_version":"116",
   "permissions":["activeTab","scripting","storage"],
