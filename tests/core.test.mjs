@@ -1,6 +1,6 @@
 import {visibleSource,webmailTarget} from '../extension/webmail.mjs';
 import {messageMaxBytes} from '../extension/limits.mjs';
-import test from 'node:test';
+import test from './helpers/test.mjs';
 import assert from 'node:assert/strict';
 import {capturePatterns,inspect,readFile} from '../extension/core.mjs';
 const raw='Received: from test.invalid\r\nFrom: Sender <sender@example.invalid>\r\nSubject: Example\r\n continued\r\n\r\nThis is a local "test".';

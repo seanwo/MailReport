@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test from './helpers/test.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -115,22 +115,14 @@ function browser(){
 }
 // Exercise the imported function and controller together. The isolated VM
 // tests above separately verify that injection needs no module bindings.
-function controllerPage(t){
+function controllerPage(){
   const fixture=page();
-  const globals=['location','document','getComputedStyle'];
-  for(const name of globals){
-    const saved=Object.getOwnPropertyDescriptor(global,name);
-    t.after(()=>{
-      if(saved)Object.defineProperty(global,name,saved);
-      else delete global[name];
-    });
-    global[name]=fixture.context[name];
-  }
+  for(const name of ['location','document','getComputedStyle'])global[name]=fixture.context[name];
   return fixture;
 }
 
-test('the controller sends no source during login and fills once after a verified redirect',async t=>{
-  const {context,box}=controllerPage(t);
+test('the controller sends no source during login and fills once after a verified redirect',async()=>{
+  const {context,box}=controllerPage();
   const b=browser(),c=b.card(),writes=[];
   const signedIn={...context.document};
   context.document.querySelectorAll=()=>[];
@@ -151,8 +143,8 @@ test('the controller sends no source during login and fills once after a verifie
   c.dispose();
 });
 
-test('the tab controller revalidates the form between probe and fill',async t=>{
-  const {form,box}=controllerPage(t);
+test('the tab controller revalidates the form between probe and fill',async()=>{
+  const {form,box}=controllerPage();
   for(const [change,phase] of [
     [()=>{form.attrs.action='https://example.invalid/sc'},'failed'],
     [()=>{form.attrs.method='get'},'failed'],
@@ -434,4 +426,55 @@ test('a repeated completion event during a SpamCop write cannot start another fi
   await opening;
   assert.equal(b.calls.filter(call=>call.args).length,1);
   assert.equal(c.view.phase,'filled');
+});
+
+test('View SpamCop cannot become Retry while the tab is gaining focus',async()=>{
+  const b=browser(),c=b.card();
+  const create=b.tabs.create;
+  b.tabs.create=async options=>Object.assign(await create(options),{status:'loading'});
+  const focus=Promise.withResolvers(),firstWrite=Promise.withResolvers();
+  b.tabs.update=()=>focus.promise;
+  const writes=[];
+  let documentId='first';
+  b.api.scripting.executeScript=async({args,target})=>{
+    if(!args)return [{frameId:0,documentId,result:'ready'}];
+    writes.push(target.documentIds[0]);
+    return writes.length===1?firstWrite.promise:[{result:'filled'}];
+  };
+  await c.open();
+  await b.complete(1,'ready');
+  assert.equal(c.view.label,'View SpamCop');
+  assert.deepEqual(writes,['first']);
+  const viewing=c.open();
+  await settle();
+  documentId='second';
+  await b.complete(1,'ready');
+  firstWrite.resolve([{result:'filled'}]);
+  focus.resolve();
+  await viewing;
+  assert.deepEqual(writes,['first']);
+  assert.equal(c.view.label,'Retry SpamCop');
+  await c.open();
+  assert.deepEqual(writes,['first','second']);
+  assert.equal(c.view.phase,'filled');
+  c.dispose();
+});
+
+test('navigation during explicit Retry does not transfer permission to a different document',async()=>{
+  const b=browser(),c=b.card();
+  const create=b.tabs.create;
+  b.tabs.create=async options=>Object.assign(await create(options),{result:'occupied'});
+  await c.open();
+  const focus=Promise.withResolvers();
+  b.tabs.update=()=>focus.promise;
+  const retry=c.open();
+  await settle();
+  await b.complete(1,'ready');
+  focus.resolve();
+  await retry;
+  assert.equal(c.view.label,'Retry SpamCop');
+  assert.equal(b.calls.filter(call=>call.args).length,0);
+  await c.open();
+  assert.equal(b.calls.filter(call=>call.args).length,1);
+  c.dispose();
 });

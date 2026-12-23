@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test from './helpers/test.mjs';
 import assert from 'node:assert/strict';
 import {readKey,saveKey,forgetKey} from '../extension/keys.mjs';
 import {setupStorage} from './helpers/storage-mock.mjs';

@@ -17,9 +17,9 @@ async function post(key, body){
 }
 
 function accessError(status){
-  if(status===401)return 'Invalid Spam.org key (401). Check Settings.';
-  if(status===403)return 'Spam.org account inactive or access denied (403).';
-  if(status===429)return 'Spam.org rate limit reached (429). Try again later.';
+  if(status===401)return {authorizationDenied:true,label:'Invalid Spam.org key (401). Check Settings.'};
+  if(status===403)return {authorizationDenied:true,label:'Spam.org account inactive or access denied (403).'};
+  if(status===429)return {label:'Spam.org rate limit reached (429). Try again later.'};
 }
 
 // The public ping is anonymous. Only the specific observed empty-body rejection
@@ -30,7 +30,7 @@ export async function checkOrg(key){
     const {status,data}=await post(key,'');
     if(status===400 && data?.success===false && data.message===emptyBody)
       return {ok:true,label:'Spam.org API key appears valid. No email sent.'};
-    return {label:accessError(status) || 'Unable to verify the key (HTTP '+status+'). No email sent.'};
+    return accessError(status)||{label:'Unable to verify the key (HTTP '+status+'). No email sent.'};
   }catch{return {label:'Unable to verify the key. Check your connection and site access.'}}
 }
 
@@ -46,7 +46,7 @@ export async function submitOrg(key,raw){
         return {outcome:'submitted',label:'Submitted'};
     }
     const error=accessError(status);
-    if(error)return {outcome:'paused',label:error};
+    if(error)return {outcome:'paused',...error};
     if(status===400 || status===413)return {outcome:'rejected',label:'Spam.org rejected this message (HTTP '+status+'). Check the original.'};
   }catch{
     // Do not display raw server responses, exceptions or credentials.

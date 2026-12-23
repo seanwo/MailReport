@@ -113,6 +113,14 @@ export function feedback($){
   }
   function update(batch){
     if(!delivery)return;
+    // A deselected step no longer belongs to the pause, even if selected again later.
+    for(const {slot,affected} of delivery.issues){
+      if(!slot)continue;
+      for(const row of affected){
+        if(!row.reports[slot]||row.reports[slot]==='submitted')affected.delete(row);
+      }
+    }
+    delivery.issues=delivery.issues.filter(issue=>issue.affected.size);
     const summary=queueSummary(batch);
     const unresolved=batch.summary.failed||batch.summary.paused;
     delivery.summary=unresolved?summary.text:'';

@@ -14,13 +14,13 @@ export const primary={
   description:'Help identify spam campaigns and improve email filtering worldwide. Spamhaus is SpamBeacon’s primary reporting service.',
   reason:hausReason,
   async check(key){
-    const {category,label}=await checkHaus(key);
-    return category?{ok:true,label:'Connected to '+primary.name}:{ok:false,label};
+    const result=await checkHaus(key);
+    return result.category?{ok:true,label:'Connected to '+primary.name}:{ok:false,...result};
   },
   preparationLabel:'Checking Spamhaus categories…',
   async prepare(key){
-    const {category,label}=await checkHaus(key);
-    return category?{send:raw=>submitHaus(key,raw,category)}:{label};
+    const result=await checkHaus(key);
+    return result.category?{send:raw=>submitHaus(key,raw,result.category)}:result;
   }
 };
 

@@ -160,6 +160,7 @@ async function deliver(batch){
       messages.reset();
       refresh([]);
     },
+    onAuthorizationDenied:service=>controls[service.slot].invalidate('denied'),
     onChange:row=>refresh([row]),onPrepare:progress.prepare,progress:progress.update
   });
   if(blocked){

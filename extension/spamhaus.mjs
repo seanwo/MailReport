@@ -27,7 +27,7 @@ export async function checkHaus(key){
 // Never try a second category by automatically resending a message.
 function lookupResult(response,data){
   const code=responseCode(response,data);
-  if(code===401||code===403)return {label:'Lookup denied ('+code+'). Check your key and account permissions.'};
+  if(code===401||code===403)return {authorizationDenied:true,label:'Lookup denied ('+code+'). Check your key and account permissions.'};
   if(code===429)return {label:'Lookup rate limited (429). Wait before retrying.'};
   if(code!==200||!Array.isArray(data))return {label:'Unexpected category response (HTTP '+response.status+').'};
   for(const scope of ['email','*']){
@@ -82,7 +82,7 @@ function submissionResult(response,data,category){
   if(code===200 && response.ok && typeof data?.id==='string' && data.id.trim())return {outcome:'submitted',label:'Submitted'};
   if(code===400||code===422)return rejection(data,response.status,code,category);
   if(code===413)return {outcome:'rejected',label:'Too large for Spamhaus.'};
-  if(code===401||code===403)return {outcome:'paused',label:'Access denied. Check your API key and account.'};
+  if(code===401||code===403)return {outcome:'paused',authorizationDenied:true,label:'Access denied. Check your API key and account.'};
   if(code===429)return {outcome:'paused',label:'Rate limited. Wait before retrying.'};
   return {outcome:'uncertain',label:'Unconfirmed (HTTP '+response.status+'). Check the Spamhaus Dashboard before retrying.'};
 }

@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test from './helpers/test.mjs';
 import {createRow} from '../extension/queue.mjs';
 import {createCard} from '../extension/cards.mjs';
 import {views} from '../extension/views.mjs';
@@ -796,6 +796,12 @@ test('delivery checks the saved key without overwriting Settings feedback or its
   assert.equal(els.lookup.textContent,'');
   assert.equal(els.dismissKey.hidden,true);
   ctx.denied=false;
+  assert.equal(els.send.textContent,'Review Settings');
+  els.send.click();
+  assert.equal(document.activeElement,els.check);
+  await els.check.click();
+  els.done.click();
+  assert.deepEqual(ctx.posts,[]);
   await ctx.send();
   assert.equal(ctx.posts.length,1);
   assert.equal(els.lookup.textContent,'');
@@ -885,4 +891,120 @@ test('malformed Spamhaus statuses pause later messages and never unlock Spam.org
     counts(ctx.els,2,1,0,1);
     assert.match(ctx.els.notice.textContent,/Unconfirmed.*Spamhaus Dashboard/);
   }
+});
+
+test('a rejected saved key blocks optional reporting until a successful recheck',async()=>{
+  for(const status of [401,403]){
+    const ctx=await ready(),{els}=ctx;
+    await enableOrg(ctx);
+    const card=addOrg(ctx,'Selected');
+    els.keyToggle.click();
+    ctx.orgCheckStatus=status;
+    await els.orgCheck.click();
+    assert.equal(els.orgForget.hidden,false);
+    assert.equal(ctx.state.session.spamorgApiKey,'org-only');
+    els.done.click();
+    assert.equal(checkbox(card).disabled,true);
+    assert.equal(checkbox(card).checked,false);
+    els.keyToggle.click();
+    ctx.orgCheckStatus=503;
+    await els.orgCheck.click();
+    assert.equal(checkbox(card).disabled,true);
+    els.done.click();
+    await ctx.send();
+    assert.equal(ctx.posts.length,1);
+    assert.equal(ctx.orgPosts.length,0);
+    ctx.paste(original('Another'));
+    const next=checkbox(els.list.children[0]);
+    assert.equal(next.disabled,true);
+    els.keyToggle.click();
+    ctx.orgCheckStatus=0;
+    await els.orgCheck.click();
+    assert.equal(next.disabled,false);
+    assert.equal(next.checked,false);
+  }
+});
+
+test('a denied submission keeps the accepted first step and requires recovery and confirmation',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  await enableOrg(ctx);
+  const card=addOrg(ctx,'Retry');
+  ctx.orgAnswers.push(401);
+  await ctx.send();
+  assertOrgOutcome(card,'Paused');
+  assert.equal(els.send.textContent,'Review Settings');
+  els.send.click();
+  assert.equal(document.activeElement,els.orgCheck);
+  els.orgKey.value='replacement';
+  els.orgKey.oninput();
+  await els.orgSave.click();
+  els.done.click();
+  await ctx.send(false);
+  assert.equal(ctx.orgPosts.length,1);
+  await ctx.send();
+  assert.equal(ctx.posts.length,1);
+  assert.equal(ctx.orgPosts.length,2);
+  assert.equal(ctx.orgPosts[1].auth,'Bearer replacement');
+  assertOrgOutcome(card,'Submitted');
+});
+
+test('deselecting the last paused operation clears only its service warning',async t=>{
+  skipBatchWait(t);
+  for(const inline of [true,false]){
+    const ctx=await ready(),{els}=ctx;
+    await enableOrg(ctx);
+    const waiting=addOrg(ctx,'Waiting');
+    const attempted=addOrg(ctx,'Attempted');
+    ctx.answers.push(200,429);
+    ctx.orgAnswers.push(500);
+    await ctx.send();
+    if(!inline)ctx.add('Unrelated');
+    removeButton(attempted).click();
+    const warning=inline?els.notice:els.deliveryWarning;
+    assert.match(warning.textContent,/Spam.org · Delivery uncertain/);
+    const choice=checkbox(waiting);
+    choice.checked=false;
+    choice.onchange();
+    assert.doesNotMatch(warning.textContent,/Spam.org/);
+    assert.match(warning.textContent,/Spamhaus · Rate limited/);
+    choice.checked=true;
+    choice.onchange();
+    assert.doesNotMatch(warning.textContent,/Spam.org/);
+    assert.equal(ctx.orgPosts.length,1);
+  }
+});
+
+test('a rejected primary message cannot retain a deselected secondary warning',async t=>{
+  skipBatchWait(t);
+  const ctx=await ready(),{els}=ctx;
+  await enableOrg(ctx);
+  const remaining=addOrg(ctx,'Rejected');
+  const attempted=addOrg(ctx,'Uncertain');
+  ctx.answers.push(200,400);
+  ctx.orgAnswers.push(500);
+  await ctx.send();
+  removeButton(attempted).click();
+  const choice=checkbox(remaining);
+  choice.checked=false;
+  choice.onchange();
+  assert.equal(els.notice.textContent,'1 failed');
+  assert.equal(els.deliveryWarning.textContent,'');
+  await ctx.send(false);
+  assert.equal(els.orgLine.hidden,true);
+  assert.equal(ctx.orgPosts.length,1);
+});
+
+test('a forbidden primary submission requires a new key check while preserving the retry',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  ctx.add('Retry after recovery');
+  ctx.answers.push(403);
+  await ctx.send();
+  assert.equal(els.send.textContent,'Review Settings');
+  els.send.click();
+  assert.match(els.keyText.textContent,/Access denied/);
+  await els.check.click();
+  els.done.click();
+  await ctx.send(false);
+  assert.equal(els.hausRetry.textContent,'1');
+  assert.equal(ctx.posts.length,1);
 });

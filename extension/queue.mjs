@@ -3,9 +3,9 @@ import {inspect} from './core.mjs';
 
 // Only acquisition history and delivery state can change after acceptance.
 // The original and its display fields stay independent of the card lifecycle.
-export function createRow(raw,input){
+export function createRow(raw,input,services=apiServices){
   const reports={inFlight:null,results:{}};
-  for(const {slot,requires} of apiServices)reports[slot]=requires?null:'pending';
+  for(const {slot,requires} of services)reports[slot]=requires?null:'pending';
   return Object.freeze({
     ...inspect(raw),
     inputs:new Set([input]),
@@ -88,9 +88,9 @@ export function findDuplicate(rows,raw,input){
 }
 
 // Count messages once, even if several selected destinations have failed.
-export function status({reports}){
+export function status({reports},services=apiServices){
   let state='submitted';
-  for(const {slot} of apiServices){
+  for(const {slot} of services){
     if(reports[slot]==='failed')return 'failed';
     if(reports[slot]==='pending')state='pending';
   }
@@ -115,19 +115,19 @@ export function eligible(row,{slot,requires},paused){
 
 export const total=counts=>counts.fresh+counts.retry;
 
-export function plan(rows,availability={}){
+export function plan(rows,availability={},services=apiServices){
   const work=[];
   const counts={pending:0,submitted:0,failed:0};
   const summary={submitted:0,failed:0,paused:0,pending:0};
   const calls={};
-  for(const {slot} of apiServices)calls[slot]={fresh:0,retry:0,waiting:0,paused:0};
+  for(const {slot} of services)calls[slot]={fresh:0,retry:0,waiting:0,paused:0};
   let paused=0,retries=0;
   for(const row of rows){
     const {reports}=row;
-    const state=status(row);
+    const state=status(row,services);
     counts[state]++;
     const steps=[];
-    for(const service of apiServices){
+    for(const service of services){
       const {slot,requires}=service;
       const current=reports[slot];
       if(!current||current==='submitted')continue;
@@ -145,7 +145,7 @@ export function plan(rows,availability={}){
     if(steps.some(({slot})=>reports[slot]==='failed'))retries++;
     work.push({row,steps});
   }
-  const destinations=apiServices.filter(({slot})=>total(calls[slot]));
+  const destinations=services.filter(({slot})=>total(calls[slot]));
   return {work,counts,summary,calls,destinations,paused,retries};
 }
 

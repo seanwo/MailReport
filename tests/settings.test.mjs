@@ -1,5 +1,6 @@
+import {keyPanel} from '../extension/settings.mjs';
 import {primary} from '../extension/services.mjs';
-import test from 'node:test';
+import test from './helpers/test.mjs';
 import assert from 'node:assert/strict';
 import {html,manifest,source,profile,launch,ready,find,counts,checkbox,addOrg,enableOrg} from './helpers/window.mjs';
 
@@ -377,10 +378,15 @@ test('typing a key and changing another message leave existing cards untouched',
   assert.equal(draws,0);
 });
 
-test('Settings accepts only explicit key validation success and displays the service label',async t=>{
+test('Settings accepts only explicit key validation success and displays the service label',async()=>{
   let result={category:'spam',ok:false,label:'Check failed'};
-  t.mock.method(primary,'check',async()=>result);
   const ctx=await launch(),{els,state}=ctx;
+  const service={...primary,check:async()=>result};
+  const panel=keyPanel(service,els,async task=>{
+    await task();
+    panel.update(false);
+  });
+  await panel.init();
   els.keyToggle.click();
   await ctx.save();
   assert.equal(state.session.apiKey,undefined);
@@ -408,4 +414,40 @@ test('dismissing key feedback restores focus to the available key control',async
   els.dismissKey.click();
   assert.equal(document.activeElement,els.key);
   assert.equal(els.keyInfo.textContent,'');
+});
+
+test('a rejected active primary key needs a successful recheck before submission',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  ctx.add('Pending');
+  els.keyToggle.click();
+  ctx.denied=true;
+  await els.check.click();
+  els.done.click();
+  assert.equal(els.send.textContent,'Review Settings');
+  els.send.click();
+  assert.equal(document.activeElement,els.check);
+  ctx.denied=false;
+  await els.check.click();
+  els.done.click();
+  assert.equal(els.send.textContent,'Submit Reports');
+  assert.equal(ctx.posts.length,0);
+});
+
+test('temporary check failures and denied replacement drafts preserve the saved key',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  await enableOrg(ctx);
+  const card=addOrg(ctx,'Keep selection');
+  els.keyToggle.click();
+  for(const status of [429,503]){
+    ctx.orgCheckStatus=status;
+    await els.orgCheck.click();
+  }
+  ctx.orgCheckStatus=401;
+  els.orgKey.value='bad-replacement';
+  els.orgKey.oninput();
+  await els.orgSave.click();
+  els.done.click();
+  assert.equal(checkbox(card).checked,true);
+  await ctx.send();
+  assert.equal(ctx.orgPosts[0].auth,'Bearer org-only');
 });

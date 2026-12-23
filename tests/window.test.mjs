@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test from './helpers/test.mjs';
 import assert from 'node:assert/strict';
 import {html,manifest,source,profile,launch,ready,find,badge,subject,removeButton,counts,checkbox,original} from './helpers/window.mjs';
 
@@ -407,12 +407,11 @@ test('first use waits for agreement before tab access, resumes capture once and 
   counts(reopened.els,0,0,0,0);
 });
 
-test('Cancel and Escape close the window without consent or tab access',async t=>{
+test('Cancel and Escape close the window without consent or tab access',async()=>{
   const state=profile();
   delete state.local.privacyNoticeV1;
   let closed=0,reads=0;
   global.window={close:()=>closed++};
-  t.after(()=>{delete global.window});
   chrome.tabs.get=async()=>{reads++};
   const first=await firstUse(state);
   first.els.declinePrivacy.click();

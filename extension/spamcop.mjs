@@ -53,9 +53,10 @@ function isReportingSite(url){
 export function spamCopTab(raw, render, api=chrome){
   let tabId, phase='idle', revision=0, openingTab=false, disposed=false;
   const exceedsLimit=tooLarge(raw);
+  const canRetry=()=>phase==='failed'||phase==='occupied';
   function show(next, message){
     phase=next;
-    const retry=next==='failed'||next==='occupied';
+    const retry=canRetry();
     const hasTab=tabId!==undefined;
     if(!disposed)render({
       hasTab,retry,
@@ -127,12 +128,14 @@ export function spamCopTab(raw, render, api=chrome){
     if(tab.status==='complete'&&!isReportingSite(tab.url)){reset();return}
     await api.tabs.update(id,{active:true});
     await api.windows.update(tab.windowId,{focused:true});
-    if(disposed||tabId!==id)return;
-    // Only an explicit retry can re-arm a failed check. View only focuses the tab.
-    if(phase==='failed'||phase==='occupied'){
-      show('opening','Checking form…');
-      await checkForm(await api.tabs.get(id));
-    }
+  }
+
+  async function retryForm(id,expectedRevision){
+    if(disposed||tabId!==id||revision!==expectedRevision)return;
+    const tab=await api.tabs.get(id);
+    if(disposed||tabId!==id||revision!==expectedRevision)return;
+    show('opening','Checking form…');
+    await checkForm(tab);
   }
 
   // The extension itself is a popup. Open in a regular browsing window.
@@ -174,7 +177,12 @@ export function spamCopTab(raw, render, api=chrome){
     const openRevision=revision;
     try{
       if(tabId===undefined)await openNewTab(openRevision);
-      else await focusExistingTab(tabId);
+      else{
+        // A View click must stay focus-only even if navigation changes the phase.
+        const id=tabId,retry=canRetry();
+        await focusExistingTab(id);
+        if(retry)await retryForm(id,openRevision);
+      }
     }catch{
       if(disposed||openRevision!==revision)return;
       if(phase==='filled'){show('filled','Unable to switch to the SpamCop tab');return}

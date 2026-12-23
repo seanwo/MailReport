@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test from './helpers/test.mjs';
 import assert from 'node:assert/strict';
 import {checkOrg,submitOrg} from '../extension/spamorg.mjs';
 import {plan,submitButton,queueSummary} from '../extension/queue.mjs';

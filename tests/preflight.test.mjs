@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test from './helpers/test.mjs';
 import assert from 'node:assert/strict';
 import {apiServices,primary,complaint} from '../extension/services.mjs';
 import {sendBatch} from '../extension/delivery.mjs';
@@ -65,30 +65,27 @@ test('a queue entry preserves the original and retries only the failed service w
 
 const example='From: sender@example.invalid\nDate: 1 Jan 2026\n\nSynthetic message for testing the confirmed service list.';
 
-// Substitute only the bundled API list in this isolated test process. Storage IDs stay fixed.
-function useServices(t,...services){
-  const saved=apiServices.splice(0,apiServices.length,...services);
-  t.after(()=>apiServices.splice(0,apiServices.length,...saved));
-}
-
-test('a primary-only registry plans and delivers without optional or manual controls',async t=>{
+test('a primary-only registry plans and delivers without optional or manual controls',async()=>{
   const {session}=setupStorage();
   session.apiKey='primary-only';
   const calls=[];
-  useServices(t,{...primary,slot:'required',prepare:key=>({send:raw=>{
+  const services=[{...primary,slot:'required',prepare:key=>({send:raw=>{
     calls.push([key,raw]);
     return {outcome:'submitted'};
-  }})});
-  const row=createRow(example,'file');
-  const batch=plan([row]);
+  }})}];
+  const row=createRow(example,'file',services);
+  const batch=plan([row],{},services);
   assert.deepEqual(row.reports,{required:'pending',inFlight:null,results:{}});
   assert.deepEqual(Object.keys(batch.calls),['required']);
+  assert.deepEqual(apiServices,[primary,complaint]);
+  const standard=createRow(example,'file');
+  assert.deepEqual(Object.keys(plan([standard]).calls),['haus','org']);
   assert.deepEqual(await sendBatch(batch),{issues:[]});
   assert.deepEqual(calls,[['primary-only',example]]);
-  assert.equal(plan([row]).counts.submitted,1);
+  assert.equal(plan([row],{},services).counts.submitted,1);
 });
 
-test('renamed service slots preserve dependencies, credential isolation, and independent retries',async t=>{
+test('renamed service slots preserve dependencies, credential isolation, and independent retries',async()=>{
   const {session}=setupStorage();
   session.apiKey='first-key';
   session.spamorgApiKey='second-key';
@@ -104,27 +101,27 @@ test('renamed service slots preserve dependencies, credential isolation, and ind
   }
   const first={...primary,slot:'first',prepare};
   const second={...complaint,slot:'second',requires:first,prepare,name:'Example',dashboardTitle:'History'};
-  useServices(t,first,second);
-  const row=createRow(example,'paste');
+  const services=[first,second];
+  const row=createRow(example,'paste',services);
   row.reports.second='pending';
   const availability={second:{ready:true}};
-  await sendBatch(plan([row],availability));
+  await sendBatch(plan([row],availability,services));
   assert.equal(row.reports.first,'failed');
   assert.equal(row.reports.second,'pending');
   assert.deepEqual(calls,[['first-key',example]]);
-  const {issues}=await sendBatch(plan([row],availability));
+  const {issues}=await sendBatch(plan([row],availability,services));
   assert.equal(issues[0].text,'Example · Delivery uncertain. Check Example History before retrying.');
   assert.equal(row.reports.second,'failed');
-  assert.equal(plan([row]).summary.paused,1);
-  const retry=plan([row],availability);
+  assert.equal(plan([row],{},services).summary.paused,1);
+  const retry=plan([row],availability,services);
   assert.equal(retry.calls.first.fresh,0);
   assert.equal(retry.calls.second.retry,1);
   delete session.apiKey;
   assert.deepEqual(await sendBatch(retry),{blocked:first,reason:'key'});
   session.apiKey='first-key';
-  await sendBatch(plan([row],availability));
+  await sendBatch(plan([row],availability,services));
   assert.deepEqual(calls.map(([key])=>key),['first-key','first-key','second-key','second-key']);
-  assert.equal(plan([row]).counts.submitted,1);
+  assert.equal(plan([row],{},services).counts.submitted,1);
 });
 
 test('a choice added after planning cannot join the confirmed destinations',async t=>{
