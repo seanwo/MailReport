@@ -95,8 +95,8 @@ async function launch(state=profile(),installed=manifest,hash=''){
   ctx.orgAnswers=[];
   ctx.permissions=[];
   chrome.permissions={
-    request:async access=>{ctx.permissions.push(access);return !ctx.refuse},
-    contains:async()=>!ctx.refuse
+    request:async access=>{ctx.permissions.push(access);return !access.origins.includes(ctx.deniedOrigin)},
+    contains:async access=>!access.origins.includes(ctx.deniedOrigin)
   };
   global.fetch=async(url,opts)=>{
     if(url==='https://api.spam.org/v1/report'){

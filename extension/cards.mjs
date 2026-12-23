@@ -1,7 +1,7 @@
 import {cardHighlight} from './feedback.mjs';
 import {symbol} from './views.mjs';
 import {primary,optionalServices,manualServices} from './services.mjs';
-import {status as messageStatus} from './queue.mjs';
+import {optionalChoice,status as messageStatus} from './queue.mjs';
 
 export function createCard(row,{ui,configure,onChoose,onRemove}){
   const card = document.createElement('article');
@@ -76,11 +76,9 @@ export function createCard(row,{ui,configure,onChoose,onRemove}){
     select.onchange=()=>onChoose(row,slot,select.checked);
     return ({busy,availability})=>{
       const {ready,hasKeys}=availability[slot];
-      const tooSmall=row.bytes<minimum;
-      const locked=reports[requires.slot]==='submitted';
-      const enabled=ready&&!tooSmall;
+      const {tooSmall,locked,enabled,canChoose}=optionalChoice(row,service,ready);
       choice.hidden=locked;
-      select.disabled=busy||locked||!enabled;
+      select.disabled=busy||!canChoose;
       select.checked=!!reports[slot];
       label.hidden=!locked;
       config.hidden=locked||tooSmall||enabled;

@@ -127,6 +127,22 @@ test('Outlook reads accessible dialog frames only',()=>{
  frame.contentDocument=null;
  assert.deepEqual(simulateSource({dialogs:[modal]}),{});
 });
+test('Outlook frame selections take precedence over entire frames and other visible originals',()=>{
+ const body={getClientRects:()=>[1],textContent:raw+' entire frame'};
+ const doc={body,getSelection:()=> 'Partial selection'};
+ const frame={getClientRects:()=>[1],contentDocument:doc};
+ const modal={getClientRects:()=>[1],querySelectorAll:q=>q==='iframe'?[frame]:[]};
+ const page={dialogs:[modal],nodes:[{getClientRects:()=>[1],textContent:raw+' other'}]};
+ assert.deepEqual(simulateSource(page),{incomplete:true});
+ doc.getSelection=()=>raw;
+ assert.deepEqual(simulateSource(page),{raw});
+ doc.activeElement={tagName:'TEXTAREA',value:'prefix'+raw,selectionStart:6,selectionEnd:10};
+ assert.deepEqual(simulateSource(page),{incomplete:true});
+ doc.activeElement.selectionEnd=6+raw.length;
+ assert.deepEqual(simulateSource(page),{raw});
+ frame.getClientRects=()=>[];
+ assert.deepEqual(simulateSource(page),{raw:raw+' other'});
+});
 test('Outlook skips nested source fragments and uses the complete visible original',()=>{
  const nested={parentElement:{closest:()=>true},textContent:raw+' fragment',getClientRects:()=>[1]};
  const complete={getClientRects:()=>[1],childElementCount:1,innerText:'',textContent:raw};

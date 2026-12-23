@@ -290,6 +290,55 @@ test('mixed delivery uses each service key only at its own endpoint and cancella
   assert.deepEqual(ctx.orgPosts,[{body:original('Mixed'),auth:'Bearer org-only'}]);
 });
 
+test('lost Spamhaus access blocks all requests and retains the key for recovery',async t=>{
+  const ctx=await ready(),{els}=ctx;
+  await enableOrg(ctx);
+  const card=addOrg(ctx,'Check primary access');
+  const requests=t.mock.method(global,'fetch');
+  const pending=els.send.click();
+  ctx.deniedOrigin='https://submit.spamhaus.org/*';
+  els.confirmSend.click();
+  await pending;
+  assert.equal(requests.mock.callCount(),0);
+  assert.match(els.notice.textContent,/Spamhaus.*site access.*No email sent/);
+  assert.equal(checkbox(card).checked,false);
+  assert.equal(els.send.textContent,'Review Settings');
+  els.send.click();
+  assert.match(els.keyInfo.textContent,/submit\.spamhaus\.org/);
+  assert.equal(document.activeElement,els.check);
+  await els.check.click();
+  assert.equal(requests.mock.callCount(),0);
+  assert.equal(ctx.state.session.apiKey,'demo');
+  assert.deepEqual(ctx.permissions,[]);
+  ctx.deniedOrigin=null;
+  await els.check.click();
+  els.done.click();
+  assert.equal(requests.mock.callCount(),1);
+  assert.equal(ctx.posts.length,0);
+  await ctx.send();
+  assert.deepEqual(ctx.posts,[original('Check primary access')]);
+  assert.deepEqual(ctx.orgPosts,[]);
+});
+
+test('optional choices enforce the byte boundary and lock after acceptance even on stale events',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  await enableOrg(ctx);
+  for(const bytes of [99,100]){
+    ctx.paste(source('Size').padEnd(bytes,'x'));
+    const box=checkbox(els.list.children[0]);
+    assert.equal(box.disabled,bytes<100);
+    box.checked=true;
+    box.onchange();
+    assert.equal(box.checked,bytes===100);
+    await ctx.send();
+    box.checked=!box.checked;
+    box.onchange();
+    assert.equal(box.checked,bytes===100);
+    assert.equal(box.disabled,true);
+  }
+  assert.equal(ctx.orgPosts.length,1);
+});
+
 test('losing Spam.org access or either session key during confirmation blocks all requests',async t=>{
   for(const loss of ['access','apiKey','spamorgApiKey']){
     const ctx=await ready(),{els}=ctx;
@@ -298,7 +347,7 @@ test('losing Spam.org access or either session key during confirmation blocks al
     const requests=t.mock.method(global,'fetch');
     const pending=els.send.click();
     assert.equal(els.confirm.open,true);
-    if(loss==='access')ctx.refuse=true;
+    if(loss==='access')ctx.deniedOrigin='https://api.spam.org/*';
     else delete ctx.state.session[loss];
     els.confirmSend.click();
     await pending;
@@ -341,7 +390,7 @@ test('a denied Spam.org recheck directs users to Check API and allows explicit r
   await enableOrg(ctx);
   const card=addOrg(ctx,'Lost access');
   els.keyToggle.click();
-  ctx.refuse=true;
+  ctx.deniedOrigin='https://api.spam.org/*';
   await els.orgCheck.click();
   els.done.click();
   assert.equal(ctx.orgChecks.length,1);
@@ -351,7 +400,7 @@ test('a denied Spam.org recheck directs users to Check API and allows explicit r
   assert.equal(config.hidden,false);
   config.click();
   assert.equal(document.activeElement,els.orgCheck);
-  ctx.refuse=false;
+  ctx.deniedOrigin=null;
   await els.orgCheck.click();
   assert.equal(ctx.orgChecks.length,2);
   assert.equal(checkbox(card).disabled,false);
@@ -361,7 +410,7 @@ test('a denied Spam.org recheck directs users to Check API and allows explicit r
 
 test('restricted site access blocks only Spam.org without requesting permissions or sending credentials',async()=>{
   const ctx=await ready(),{els}=ctx;
-  ctx.refuse=true;
+  ctx.deniedOrigin='https://api.spam.org/*';
   await enableOrg(ctx);
   assert.equal(els.orgCheck.hidden,true);
   assert.equal(ctx.orgChecks.length,0);

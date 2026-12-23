@@ -5,8 +5,14 @@ import {sendBatch} from '../extension/delivery.mjs';
 import {createRow,findDuplicate,plan} from '../extension/queue.mjs';
 import {setupStorage} from './helpers/storage-mock.mjs';
 
+function setupDelivery(){
+  const state=setupStorage();
+  chrome.permissions={contains:async access=>access===primary.access||access===complaint.access};
+  return state;
+}
+
 test('a confirmed batch validates and delivers without a document or Settings controller',async t=>{
-  const {session}=setupStorage();
+  const {session}=setupDelivery();
   session.apiKey='synthetic-key';
   const row=createRow('From: sender@example.invalid\nDate: 1 Jan 2026\n\nSynthetic message','paste');
   const calls=[];
@@ -29,10 +35,9 @@ test('a confirmed batch validates and delivers without a document or Settings co
 });
 
 test('a queue entry preserves the original and retries only the failed service without any UI',async t=>{
-  const {session}=setupStorage();
+  const {session}=setupDelivery();
   session.apiKey='synthetic-primary';
   session.spamorgApiKey='synthetic-secondary';
-  chrome.permissions={contains:async()=>true};
   const raw='From: sender@example.invalid\r\nDate: 1 Jan 2026\r\nSubject: Local example\r\n\r\nSynthetic content for a two-service test.';
   const row=createRow(raw,'capture');
   assert.ok(Object.isFrozen(row));
@@ -66,7 +71,7 @@ test('a queue entry preserves the original and retries only the failed service w
 const example='From: sender@example.invalid\nDate: 1 Jan 2026\n\nSynthetic message for testing the confirmed service list.';
 
 test('a primary-only registry plans and delivers without optional or manual controls',async()=>{
-  const {session}=setupStorage();
+  const {session}=setupDelivery();
   session.apiKey='primary-only';
   const calls=[];
   const services=[{...primary,slot:'required',prepare:key=>({send:raw=>{
@@ -86,10 +91,9 @@ test('a primary-only registry plans and delivers without optional or manual cont
 });
 
 test('renamed service slots preserve dependencies, credential isolation, and independent retries',async()=>{
-  const {session}=setupStorage();
+  const {session}=setupDelivery();
   session.apiKey='first-key';
   session.spamorgApiKey='second-key';
-  chrome.permissions={contains:async access=>access===complaint.access};
   const calls=[];
   function prepare(key){
     return {send:raw=>{
@@ -125,7 +129,7 @@ test('renamed service slots preserve dependencies, credential isolation, and ind
 });
 
 test('a choice added after planning cannot join the confirmed destinations',async t=>{
-  const {session}=setupStorage();
+  const {session}=setupDelivery();
   session.apiKey='synthetic';
   const row=createRow(example,'paste');
   const batch=plan([row],{org:{ready:true}});

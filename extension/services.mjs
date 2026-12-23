@@ -1,5 +1,5 @@
 import {spamOrgMinBytes} from './limits.mjs';
-import {checkHaus,hausReason,submitHaus} from './spamhaus.mjs';
+import {checkHaus,hausAccess,hausReason,submitHaus} from './spamhaus.mjs';
 import {checkOrg,orgAccess,orgReason,submitOrg} from './spamorg.mjs';
 import {spamCopTab} from './spamcop.mjs';
 
@@ -12,7 +12,7 @@ export const primary={
   terms:'https://submit.spamhaus.org/terms-conditions/',
   title:'Improve spam detection',
   description:'Help identify spam campaigns and improve email filtering worldwide. Spamhaus is SpamBeacon’s primary reporting service.',
-  reason:hausReason,
+  access:hausAccess,reason:hausReason,
   async check(key){
     const result=await checkHaus(key);
     return result.category?{ok:true,label:'Connected to '+primary.name}:{ok:false,...result};

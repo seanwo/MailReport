@@ -35,16 +35,17 @@ export function visibleSource(target,maxBytes,patterns){
     return {raw:text};
   }
   // A deliberate selection works even when a provider changes the source UI.
-  const focused=document.activeElement;
-  const selected=focused?.tagName==='TEXTAREA'&&focused.selectionEnd>focused.selectionStart
-    ? focused.value.slice(focused.selectionStart,focused.selectionEnd)
-    : document.getSelection?.()?.toString();
   const failure=()=>tooLarge?{large:true}:headersOnly?{headersOnly:true}:{};
-  // Never substitute a different visible message for an incomplete selection.
-  if(selected){
-    const picked=candidate(selected);
-    return picked||(headersOnly||tooLarge?failure():{incomplete:true});
+  function readSelection(doc){
+    const focused=doc.activeElement;
+    const selected=focused?.tagName==='TEXTAREA'&&focused.selectionEnd>focused.selectionStart
+      ? focused.value.slice(focused.selectionStart,focused.selectionEnd)
+      : doc.getSelection?.()?.toString();
+    if(!selected)return;
+    return candidate(selected)||(headersOnly||tooLarge?failure():{incomplete:true});
   }
+  const selected=readSelection(document);
+  if(selected)return selected;
   function read(node){
     if(!node.getClientRects().length)return;
     if(node.tagName==='TEXTAREA')return candidate(node.value);
@@ -63,11 +64,25 @@ export function visibleSource(target,maxBytes,patterns){
       return firstVisible('#raw_message_text,pre,textarea');
   }
   function outlookSource(){
+    // Check all eligible frames for a selection before choosing any whole original.
+    const dialogs=[];
+    for(const dialog of document.querySelectorAll('[role="dialog"],[aria-modal="true"],dialog')){
+      if(!dialog.getClientRects().length||dialog.querySelector?.('[contenteditable="true"]'))continue;
+      const frames=[];
+      for(const frame of dialog.querySelectorAll?.('iframe')||[]){
+        if(!frame.getClientRects().length)continue;
+        const doc=frame.contentDocument;
+        if(!doc)continue;
+        const selection=readSelection(doc);
+        if(selection)return selection;
+        if(doc.body)frames.push(doc.body);
+      }
+      dialogs.push({dialog,frames});
+    }
     const direct=firstVisible(':is([role="dialog"],[aria-modal="true"],dialog) :is(pre,textarea,[role="textbox"],code)');
     if(direct)return direct;
     // Some Outlook builds put raw text in a scrolling div inside a modal.
-    for(const dialog of document.querySelectorAll('[role="dialog"],[aria-modal="true"],dialog')){
-      if(!dialog.getClientRects().length||dialog.querySelector?.('[contenteditable="true"]'))continue;
+    for(const {dialog,frames} of dialogs){
       const nodes=dialog.querySelectorAll?.('div,section')||[];
       for(const node of nodes){
         if(node.parentElement?.closest('pre,textarea,code,[role="textbox"]'))continue;
@@ -75,10 +90,9 @@ export function visibleSource(target,maxBytes,patterns){
         const found=read(node);
         if(found)return found;
       }
-      for(const frame of dialog.querySelectorAll?.('iframe')||[]){
-        if(!frame.getClientRects().length)continue;
-        const body=frame.contentDocument?.body;
-        if(body){const found=read(body);if(found)return found}
+      for(const body of frames){
+        const found=read(body);
+        if(found)return found;
       }
     }
   }

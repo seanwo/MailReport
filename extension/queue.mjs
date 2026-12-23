@@ -87,6 +87,14 @@ export function findDuplicate(rows,raw,input){
   return alternate;
 }
 
+// Acceptance locks the choice but still permits delivery of an eligible retry.
+export function optionalChoice(row,{requires,minimum=0},ready){
+  const tooSmall=row.bytes<minimum;
+  const locked=row.reports[requires.slot]==='submitted';
+  const enabled=ready&&!tooSmall;
+  return {tooSmall,locked,enabled,canChoose:enabled&&!locked};
+}
+
 // Count messages once, even if several selected destinations have failed.
 export function status({reports},services=apiServices){
   let state='submitted';

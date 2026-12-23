@@ -3,7 +3,7 @@ import {renderServices} from './service-ui.mjs';
 import {sendBatch} from './delivery.mjs';
 import {createCard} from './cards.mjs';
 import {feedback} from './feedback.mjs';
-import {createRow,findDuplicate,plan,status as messageStatus,submitButton} from './queue.mjs';
+import {createRow,findDuplicate,optionalChoice,plan,status as messageStatus,submitButton} from './queue.mjs';
 import {keyPanel} from './settings.mjs';
 import {requireConsent} from './consent.mjs';
 import {acquisitionControls} from './acquisition.mjs';
@@ -107,7 +107,7 @@ function onRemove(row){
 }
 function onChoose(row,slot,checked){
   const service=optionalServices.find(item=>item.slot===slot);
-  if(service&&!busy&&available(service)&&row.bytes>=(service.minimum??0)&&row.reports[service.requires.slot]!=='submitted'){
+  if(service&&!busy&&optionalChoice(row,service,available(service)).canChoose){
     row.reports[slot]=checked?'pending':null;
   }
   refresh([row]);
@@ -165,8 +165,8 @@ async function deliver(batch){
   });
   if(blocked){
     controls[blocked.slot].invalidate(reason);
-    notice(blocked===primary?'Enter your '+blocked.name+' key again. No email sent.':
-      'Check the '+blocked.name+' key in Settings and site access in your browser. No email sent.','error');
+    notice(reason==='access'?'Check '+blocked.name+' site access in your browser. No email sent.':
+      'Enter your '+blocked.name+' key again. No email sent.','error');
     return;
   }
   messages.finish(issues);

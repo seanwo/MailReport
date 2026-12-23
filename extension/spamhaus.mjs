@@ -1,6 +1,7 @@
 import {inspect,requestTimeout} from './core.mjs';
 
 const api='https://submit.spamhaus.org/portal/api/v1/';
+export const hausAccess={origins:[new URL(api).origin+'/*']};
 export const hausReason='I received this unsolicited email and suspect it is spam.';
 
 function requestOptions(key){
