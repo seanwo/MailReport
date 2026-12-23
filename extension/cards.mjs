@@ -20,18 +20,26 @@ export function createCard(row,{ui,configure,onChoose,onRemove}){
   const remove = part('button','Remove',top);
   remove.onclick=()=>onRemove(row);
   part('small',row.from+' · '+(row.bytes/1000).toFixed(1)+' KB'+(row.attachment?' · Possible attachment':''));
-  const sourceLine=part('div','',card,'sourceLine');
-  const destination=part('div','',sourceLine,'destination');
-  const badge=part('span','',destination,'badge');
-  ui.info(destination,primary.slot,'About '+primary.name);
-  const details=part('details','',sourceLine);
+  const details=part('details','',card,'sourceLine');
   const summary=part('summary','Review original source',details);
   summary.prepend(symbol('chevron'));
   const pre = part('pre','',details);
   details.ontoggle = () => { pre.textContent = details.open ? row.raw : ''; };
-  const error = part('small','',card,'errorText');
+  const {outcome:badge,error}=serviceRow(primary,'About '+primary.name);
   const options=optionalServices.map(optionalControl);
   const tabs=manualServices.map(manualControl);
+
+  function serviceRow({slot,name},infoLabel){
+    const line=part('div','',card,'serviceRow');
+    const label=part('span',name,line,'serviceName');
+    ui.info(line,slot,infoLabel);
+    const state=part('div','',line,'serviceState');
+    const outcome=part('span','',state,'badge');
+    outcome.setAttribute('role','status');
+    outcome.setAttribute('aria-label',name);
+    const error=part('small','',card,'errorText');
+    return {line,label,state,outcome,error};
+  }
 
   function statusLabel(slot){
     if(reports.inFlight===slot)return 'Sending…';
@@ -49,25 +57,22 @@ export function createCard(row,{ui,configure,onChoose,onRemove}){
     remove.disabled=context.busy;
     card.className=reports[primary.slot];
     card.setAttribute('aria-label',row.subject+', '+messageStatus(row));
-    badge.textContent=primary.name+' · '+statusLabel(primary.slot);
+    badge.textContent=statusLabel(primary.slot);
     showError(error,primary.slot);
     for(const update of options)update(context);
   }
 
-  function optionalControl({slot,name,minimum,requires}){
-    const line=part('div','',card,'optionalRow');
-    const option=part('div','',line,'option');
-    const choice=part('label','',option,'choice');
+  function optionalControl(service){
+    const {slot,name,minimum,requires}=service;
+    const {line,label,state,outcome,error}=serviceRow(service,'Why use '+name+'?');
+    const choice=document.createElement('label');
+    choice.className='choice';
+    line.prepend(choice);
     const select=part('input','',choice);
     select.type='checkbox';
     part('span','Also submit to '+name,choice);
-    const outcome=part('span','',option);
-    outcome.setAttribute('role','status');
-    ui.info(option,slot,'Why use '+name+'?');
-    const hint=part('span','',line,'optionalHint');
-    const config=part('button','Configure API key',line,'link');
+    const config=part('button','Configure API key',state,'link');
     config.onclick=configure;
-    const optionError=part('small','',card,'errorText');
     select.onchange=()=>onChoose(row,slot,select.checked);
     return ({busy,availability})=>{
       const {ready,hasKeys}=availability[slot];
@@ -77,37 +82,36 @@ export function createCard(row,{ui,configure,onChoose,onRemove}){
       choice.hidden=locked;
       select.disabled=busy||locked||!enabled;
       select.checked=!!reports[slot];
-      outcome.hidden=!locked;
-      if(locked){
-        const paused=reports[slot]&&reports[slot]!=='submitted'&&!enabled;
-        const label=!reports[slot]?'Not selected':paused?'Paused':statusLabel(slot);
-        outcome.className='badge '+(paused||!reports[slot]?'waiting':reports[slot]);
-        outcome.textContent=name+' · '+label;
-      }
+      label.hidden=!locked;
       config.hidden=locked||tooSmall||enabled;
       config.disabled=busy;
       config.textContent=hasKeys?'Review Settings':'Configure API key';
-      hint.hidden=locked||!config.hidden;
-      hint.className='optionalHint';
-      hint.textContent=tooSmall?'Minimum '+minimum+' bytes':'Optional';
-      if(!locked&&reports[slot]){
+      outcome.hidden=!config.hidden;
+      if(locked){
+        const paused=reports[slot]&&reports[slot]!=='submitted'&&!enabled;
+        outcome.className='badge '+(paused||!reports[slot]?'waiting':reports[slot]);
+        outcome.textContent=!reports[slot]?'Not selected':paused?'Paused':statusLabel(slot);
+      }else if(reports[slot]){
         const waiting=reports[requires.slot]==='failed'||reports.inFlight===requires.slot;
-        hint.className=waiting?'badge waiting':'badge pending';
-        hint.textContent=waiting?'Waiting for '+requires.name:name+' · Pending';
+        outcome.className=waiting?'badge waiting':'badge pending';
+        outcome.textContent=waiting?'Waiting for '+requires.name:'Pending';
+      }else{
+        outcome.className='optionalHint';
+        outcome.textContent=tooSmall?'Minimum '+minimum+' bytes':'Optional';
       }
-      showError(optionError,slot,enabled);
+      showError(error,slot,enabled);
     };
   }
 
   function manualControl({slot,name,createTab}){
     const line = part('div','',card,'manualRow');
-    const action=part('div','',line,'option');
-    const prepare = part('button','',action,'manualButton');
+    const prepare = part('button','',line,'manualButton');
     const label = part('span','',prepare);
     prepare.append(symbol('openSite'));
-    ui.info(action,slot,'Why use '+name+'?');
+    ui.info(line,slot,'Why use '+name+'?');
     const status = part('span','',line,'manualStatus');
     status.setAttribute('role','status');
+    status.setAttribute('aria-label',name);
     const controller = createTab(row.raw, state => {
       label.textContent = state.label;
       prepare.disabled = state.disabled;

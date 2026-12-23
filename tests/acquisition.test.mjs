@@ -244,6 +244,35 @@ test('Capture uses the active tab of the last normal window and ignores rapid cl
   assert.deepEqual(ctx.posts,[original('From browser')]);
 });
 
+for(const url of ['https://mail.google.com/mail/u/0/?view=om','https://outlook.live.com/mail/0/']){
+  test('successive Capture clicks read the current message and active tab on '+new URL(url).hostname,async()=>{
+    const ctx=await ready(),{els}=ctx;
+    browser(ctx,{id:23,url});
+    const calls=[];
+    let raw;
+    chrome.scripting.executeScript=async({target})=>{
+      calls.push(target.tabId);
+      return [{result:{raw}}];
+    };
+    async function capture(name){
+      raw=original(name);
+      await els.capture.click();
+      assert.equal(els.capture.disabled,false);
+      assert.equal(els.captureLabel.textContent,'Capture');
+      assert.equal(subject(els.list.children[0]),name);
+    }
+    await capture('First');
+    await capture('Second');
+    chrome.tabs.query=async()=>[{id:24,url}];
+    await capture('Third');
+    await capture('Third');
+    assert.equal(els.notice.textContent,'Already added.');
+    assert.deepEqual(calls,[23,23,24,24]);
+    counts(els,3,3,0,0);
+    assert.deepEqual(ctx.posts,[]);
+  });
+}
+
 test('toolbar opens quietly without a source and leaves existing feedback intact on reuse',async()=>{
   const state=profile(),tabs=[];
   chrome.scripting={executeScript:async({target})=>{

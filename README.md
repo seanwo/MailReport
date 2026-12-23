@@ -25,7 +25,7 @@ Capture, paste, or import suspicious emails, review them, and submit reports to 
 
 ## Install
 
-SpamBeacon requires a desktop browser based on Chromium 116 or later with Manifest V3 support. It has been tested in Brave. The other browsers listed below are unverified.
+SpamBeacon requires a desktop browser based on Chromium 116 or later with Manifest V3 support.
 
 1. Download the **extension ZIP** from the [latest release](https://github.com/seanwo/SpamBeacon/releases/latest) and extract it to a permanent folder.
 2. Open your browser’s extensions page using the address below.
@@ -77,10 +77,13 @@ Click the **SpamBeacon toolbar icon** for each original to grant temporary acces
 
 If **Capture** cannot find the message source, use **Paste source** or **Import .eml** instead.
 
-### Paste or import
+### Paste source
 
-- **Paste source** — Copy the original source, click **Paste source**, and paste it into the box. You can also press <kbd>⌘</kbd> + <kbd>V</kbd> or <kbd>Ctrl</kbd> + <kbd>V</kbd> directly in the review window.
-- **Import .eml** — Click **Import .eml** → **Choose files** or drag one or more UTF-8 .eml files into the review window.
+Copy the complete original message source, click **Paste source**, and paste it into the box. You can also press <kbd>⌘</kbd> + <kbd>V</kbd> or <kbd>Ctrl</kbd> + <kbd>V</kbd> directly in the review window.
+
+### Import .eml
+
+Drag one or more UTF-8 .eml files anywhere into the review window, or click **Import .eml** → **Choose files**.
 
 In **Proton Mail**, open the message and choose **⋯ → Export** under the sender’s details. Use **Import .eml** to load the exported file. **View headers** leaves out the message body.
 
@@ -92,8 +95,6 @@ For help with your webmail provider, click the information icon beside any of th
 
 Reporting spam does not guarantee that the sender will be blocked or that similar messages will stop arriving.
 
-**Before submitting**, select **Also submit to Spam.org** only for messages you never subscribed to. For SpamCop-only reports, prepare the message, then remove it from the queue before submitting the batch.
-
 ### Spamhaus
 
 Click **Submit Reports**, check the destinations and reasons, then click **Confirm Submission**. Keep the review window open until submission finishes.
@@ -104,7 +105,7 @@ To view your reports, select **Dashboard → [Spamhaus Dashboard](https://submit
 
 ### Spam.org (optional)
 
-Select **Also submit to Spam.org** before clicking **Submit Reports**. Each complaint uses the reason **Not Subscribed**.
+Select **Also submit to Spam.org** only for messages you never subscribed to. Make your selection before clicking **Submit Reports**. Each complaint uses the reason **Not Subscribed**.
 
 Spam.org may share the original with the sender and make the subject public. Both Spamhaus and Spam.org must be configured, and the message must be at least 100 bytes.
 
@@ -113,6 +114,8 @@ To view your complaints, select **Dashboard → [Spam.org My Complaints](https:/
 ### SpamCop (optional)
 
 Use SpamCop for unsolicited bulk email. Click **Prepare SpamCop** to open SpamCop’s website. Sign in if needed, review the prefilled message, click **Process Spam**, and check the recipients before sending.
+
+For SpamCop-only reports, remove the message from the SpamBeacon queue after preparing it and before submitting the batch.
 
 SpamBeacon prepares messages up to 50,000 characters for SpamCop, subject to any smaller limit imposed by the form. Larger messages may still be eligible for Spamhaus and Spam.org.
 

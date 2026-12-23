@@ -150,6 +150,12 @@ test('SpamCop controls work without API key or terms and stay independent of Spa
   details.ontoggle();
   assert.equal(pre.textContent,'');
   const {button,label,status}=spamCopControls(card);
+  const manual=find(card,el=>el.className==='manualRow');
+  const info=find(manual,el=>el.className==='info');
+  assert.deepEqual(manual.children,[button,info,status]);
+  assert.equal(status.textContent,'Optional');
+  assert.equal(status.attributes['aria-label'],'SpamCop');
+  assert.equal(info.attributes['aria-label'],'Why use SpamCop?');
   assert.equal(label.textContent,'Prepare SpamCop');
   assert.equal(button.className,'manualButton');
   assert.equal(els.send.textContent,'Review Settings');

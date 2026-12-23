@@ -397,7 +397,7 @@ test('Spamhaus failure gates Spam.org, 208 permits the selected second step, ret
   await ctx.send();
   counts(els,1,0,0,1);
   assert.equal(ctx.orgPosts.length,0);
-  assert.equal(orgControls(card).hint.textContent,'Waiting for Spamhaus');
+  assert.equal(orgControls(card).outcome.textContent,'Waiting for Spamhaus');
   assert.equal(orgControls(card).choice.hidden,false);
   assert.equal(checkbox(card).disabled,false);
   ctx.orgAnswers.push(400);
@@ -587,7 +587,7 @@ test('one bad original waits while an unrelated message completes both steps',as
   const rejected=addOrg(ctx,'Bad');
   ctx.answers.push(400);
   await ctx.send();
-  assert.equal(orgControls(rejected).hint.textContent,'Waiting for Spamhaus');
+  assert.equal(orgControls(rejected).outcome.textContent,'Waiting for Spamhaus');
   assert.equal(els.notice.textContent,'1 submitted · 1 failed');
   assert.deepEqual(ctx.orgPosts.map(p=>p.body),[original('Good')]);
   counts(els,2,0,1,1);
@@ -713,6 +713,29 @@ test('each service warning follows only its affected cards',async t=>{
   assert.equal(ctx.orgPosts.length,1);
 });
 
+test('service rows keep the same badges and information buttons after submission',async()=>{
+  const ctx=await ready();
+  await enableOrg(ctx);
+  const card=addOrg(ctx,'Aligned statuses');
+  const rows=card.children.filter(el=>el.className==='serviceRow');
+  assert.equal(rows.length,2);
+  const badges=rows.map(row=>find(row,el=>el.attributes.role==='status'));
+  const buttons=rows.map(row=>find(row,el=>el.className==='info'));
+  assert.deepEqual(badges.map(el=>el.attributes['aria-label']),['Spamhaus','Spam.org']);
+  assert.deepEqual(badges.map(el=>el.textContent),['Pending','Pending']);
+  assert.equal(orgControls(card).name.hidden,true);
+  await ctx.send();
+  assertOrgOutcome(card,'Submitted');
+  rows.forEach((row,i)=>{
+    assert.ok(card.contains(row));
+    assert.ok(row.contains(badges[i]));
+    assert.ok(row.contains(buttons[i]));
+    assert.equal(badges[i].textContent,'Submitted');
+    assert.equal(row.children.at(-2),buttons[i]);
+    assert.ok(row.children.at(-1).contains(badges[i]));
+  });
+});
+
 test('the in-flight service drives the waiting hint and both sending badges',async()=>{
   const ctx=await ready();
   await enableOrg(ctx);
@@ -720,15 +743,16 @@ test('the in-flight service drives the waiting hint and both sending badges',asy
   const respond=global.fetch,observed=[];
   global.fetch=async(url,opts)=>{
     if(opts.method==='POST'){
-      const {hint,outcome}=orgControls(card);
-      observed.push([badge(card),outcome.hidden?hint.textContent:outcome.textContent]);
+      const {outcome}=orgControls(card);
+      assert.equal(outcome.hidden,false);
+      observed.push([badge(card),outcome.textContent]);
     }
     return respond(url,opts);
   };
   await ctx.send();
   assert.deepEqual(observed,[
     ['Spamhaus · Sending…','Waiting for Spamhaus'],
-    ['Spamhaus · Submitted','Spam.org · Sending…']
+    ['Spamhaus · Submitted','Sending…']
   ]);
   assertOrgOutcome(card,'Submitted');
 });
@@ -768,14 +792,14 @@ test('changing the primary display label cannot change the dependency state',asy
   const {card,draw,dispose}=createCard(row,{ui:{info(){}}});
   const context={busy:true,availability:{org:{ready:true,hasKeys:true}}};
   draw(context);
-  assert.equal(orgControls(card).hint.textContent,'Spam.org · Pending');
+  assert.equal(orgControls(card).outcome.textContent,'Pending');
   row.reports.results.haus.label='Different wording';
   row.reports.inFlight='haus';
   draw(context);
-  assert.equal(orgControls(card).hint.textContent,'Waiting for Spamhaus');
+  assert.equal(orgControls(card).outcome.textContent,'Waiting for Spamhaus');
   row.reports.inFlight=null;
   draw(context);
-  assert.equal(orgControls(card).hint.textContent,'Spam.org · Pending');
+  assert.equal(orgControls(card).outcome.textContent,'Pending');
   dispose();
 });
 

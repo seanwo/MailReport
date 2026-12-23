@@ -163,14 +163,19 @@ function find(el,predicate){
     if(match)return match;
   }
 }
-const badge=card=>find(card,child=>child.className==='badge').textContent;
+function badge(card){
+  const line=find(card,el=>el.className==='serviceRow');
+  const name=find(line,el=>el.className==='serviceName');
+  const outcome=find(line,el=>el.className==='badge');
+  return name.textContent+' · '+outcome.textContent;
+}
 const subject=card=>find(card,el=>el.tag==='strong').textContent;
 export const removeButton=card=>find(card,el=>el.tag==='button'&&el.textContent==='Remove');
 function counts(els,total,pending,submitted,failed){
   assert.deepEqual(['count','pending','submitted','failed'].map(id=>Number(els[id].textContent)),[total,pending,submitted,failed]);
 }
 
-const orgLine=card=>find(card,el=>el.className==='optionalRow');
+const orgLine=card=>card.children.find(el=>el.className==='serviceRow'&&find(el,child=>child.tag==='input'));
 const checkbox=card=>find(orgLine(card),el=>el.tag==='input');
 export function orgControls(card){
   const line=orgLine(card);
@@ -178,18 +183,20 @@ export function orgControls(card){
     choice:find(line,el=>el.tag==='label'),
     outcome:find(line,el=>el.attributes.role==='status'),
     info:find(line,el=>el.className==='info'),
-    hint:line.children.find(el=>el.tag==='span'),
+    name:find(line,el=>el.className==='serviceName'),
     config:find(line,el=>el.tag==='button'&&el.className==='link')
   };
 }
 function assertOrgOutcome(card,label){
-  const {choice,outcome,info,hint,config}=orgControls(card);
+  const {choice,outcome,info,name,config}=orgControls(card);
   assert.equal(choice.hidden,true);
   assert.equal(checkbox(card).disabled,true);
   assert.equal(outcome.hidden,false);
   assert.equal(outcome.attributes.role,'status');
-  assert.equal(outcome.textContent,'Spam.org · '+label);
-  assert.equal(hint.hidden,true);
+  assert.equal(name.hidden,false);
+  assert.equal(name.textContent,'Spam.org');
+  assert.equal(outcome.attributes['aria-label'],name.textContent);
+  assert.equal(outcome.textContent,label);
   assert.equal(config.hidden,true);
   assert.equal(info.attributes['aria-label'],'Why use Spam.org?');
 }
