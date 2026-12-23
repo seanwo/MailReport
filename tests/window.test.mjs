@@ -211,16 +211,20 @@ test('footer and About show the installed version even for unpublished builds',a
   const {els}=await launch(profile(),installed);
   assert.equal(els.footerVersion.textContent,'v'+installed.version);
   assert.equal(els.aboutVersion.textContent,'v'+installed.version);
-  assert.equal(els.copyrightName.textContent,installed.author);
-  assert.equal(manifest.author,'Sean Wohlgemuth');
+  assert.equal(els.developerName.textContent,installed.author);
+  assert.equal(manifest.author,'seanwo labs');
   const footer=html.match(/<footer>[\s\S]*?<\/footer>/)[0];
   assert.ok(footer.includes('Closing this window clears the queue.'));
   assert.doesNotMatch(footer,/<a\b/);
   const about=html.match(/<dialog id="about"[\s\S]*?<\/dialog>/)[0];
-  const repo='https://github.com/seanwo/SpamBeacon';
+  assert.ok(about.includes('<dt>Developer</dt>'));
+  assert.doesNotMatch(about,/Copyright|©/);
+  assert.ok(about.includes('aria-label="SpamBeacon Resources"'));
+  assert.ok(about.includes('Project Website'));
+  const project='https://seanwolabs.com/spambeacon';
   assert.deepEqual([...about.matchAll(/<a href="([^"]+)"/g)].map(m=>m[1]),[
-    'https://github.com/seanwo',repo+'/blob/main/LICENSE',repo,
-    repo+'/releases',repo+'/issues',repo+'/blob/main/PRIVACY.md'
+    'https://seanwolabs.com/',project+'/license',project,
+    project+'/releases',project+'/issues',project+'/privacy'
   ]);
 });
 
@@ -398,7 +402,7 @@ test('first use waits for agreement before tab access, resumes capture once and 
   assert.deepEqual(calls,[]);
   const notice=html.match(/<dialog id="firstUse".*?<\/dialog>/s)[0];
   assert.match(notice,/SpamCop can read it immediately, before you submit/);
-  assert.match(notice,/PRIVACY.md/);
+  assert.ok(notice.includes('href="https://seanwolabs.com/spambeacon/privacy"'));
   await els.agreePrivacy.click();
   const ctx=await started;
   assert.deepEqual(calls,[42,42]);

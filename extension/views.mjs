@@ -11,8 +11,8 @@ export function symbol(name){
 
 export function setupAbout($){
   const {version,author}=chrome.runtime.getManifest();
+  $('developerName').textContent=author;
   $('footerVersion').textContent=$('aboutVersion').textContent='v'+version;
-  $('copyrightName').textContent=author;
   $('openAbout').onclick=()=>$('about').showModal();
   $('dismissAbout').onclick=$('closeAbout').onclick=()=>$('about').close();
   $('about').onclose=()=>$('openAbout').focus();

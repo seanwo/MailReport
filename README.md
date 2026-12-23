@@ -27,7 +27,7 @@ Capture, paste, or import suspicious emails, review them, and submit reports to 
 
 SpamBeacon requires a desktop browser based on Chromium 116 or later with Manifest V3 support.
 
-1. Download the **extension ZIP** from the [latest release](https://github.com/seanwo/SpamBeacon/releases/latest) and extract it to a permanent folder.
+1. Download the **extension ZIP** from the [latest release](https://seanwolabs.com/spambeacon/download) and extract it to a permanent folder.
 2. Open your browser’s extensions page using the address below.
 3. Enable **Developer mode**, click **Load unpacked**, and select the folder containing `manifest.json`. If you cloned the repository, select its `extension` folder.
 4. Pin SpamBeacon to the toolbar.
@@ -147,8 +147,6 @@ SpamBeacon requests access to all four reporting sites at installation. Spam.org
 
 > SpamBeacon was built to solve a personal problem and is shared freely with the community. You're welcome to use, modify, and share it. The only reason for the commercial restriction is to prevent others from selling something I intended to give away for free.
 
-SpamBeacon is available under the [MIT License](https://opensource.org/license/mit) with the [Commons Clause v1.0](https://commonsclause.com/). You need separate permission to sell SpamBeacon or offer a paid product or service whose value comes entirely or substantially from its functionality.
+SpamBeacon is available under the [MIT License](https://opensource.org/license/mit) with the [Commons Clause v1.0](https://commonsclause.com/). You need [separate permission](mailto:developer@seanwolabs.com) to sell SpamBeacon or offer a paid product or service whose value comes entirely or substantially from its functionality.
 
 See [LICENSE](LICENSE) for the full terms.
-
-Copyright © 2026 Sean Wohlgemuth

@@ -1,6 +1,6 @@
 # SpamBeacon Privacy Policy
 
-*Last updated December 22, 2026*
+*Last updated December 23, 2026*
 
 SpamBeacon helps you review and report unwanted email. It runs locally in your browser. The extension does not send your emails or API keys to the developer. It contains no advertising, analytics, or tracking and does not sell user data.
 
@@ -36,4 +36,4 @@ SpamBeacon’s use and transfer of user data comply with the [Chrome Web Store U
 
 ## Contact
 
-For privacy questions, visit [SpamBeacon on GitHub](https://github.com/seanwo/SpamBeacon/issues). Do not post emails, API keys, or other sensitive information in public issues.
+For privacy questions, contact [privacy@seanwolabs.com](mailto:privacy@seanwolabs.com). Please leave out original emails, API keys, and other sensitive information.

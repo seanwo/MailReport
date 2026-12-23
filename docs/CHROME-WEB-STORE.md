@@ -10,8 +10,8 @@ The [manifest](../extension/manifest.json) supplies the name and summary. The ot
 | Summary (short description) | Report spam. Help stop it at the source. Review and report unwanted email to multiple spam and abuse reporting services. |
 | [Category](https://developer.chrome.com/docs/webstore/best-practices) | Privacy & Security |
 | Language | English |
-| Homepage URL | https://github.com/seanwo/SpamBeacon |
-| Support URL | https://github.com/seanwo/SpamBeacon/issues |
+| Homepage URL | https://seanwolabs.com/spambeacon |
+| Support URL | https://seanwolabs.com/spambeacon/issues |
 
 ### Detailed description
 
@@ -108,7 +108,7 @@ The selections follow [Google’s data categories](https://developer.chrome.com/
 ### 4. Privacy policy URL
 
 ```text
-https://github.com/seanwo/SpamBeacon/blob/main/PRIVACY.md
+https://seanwolabs.com/spambeacon/privacy
 ```
 
 [Chrome Web Store User Data FAQ](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq)
