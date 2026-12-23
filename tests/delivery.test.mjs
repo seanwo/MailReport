@@ -496,7 +496,9 @@ test('paused retries survive key removal, new reports, restoring access and a mi
   ctx.add('Second');
   assert.equal(els.send.textContent,'Submit Reports');
   assert.equal(els.reviewTerms.hidden,false);
+  assert.equal(els.reviewTerms.textContent,'Review Spam.org Settings to resume paused reports');
   await ctx.send();
+  assert.equal(els.dependencies.textContent,'1 Spam.org report paused until settings are restored.');
   assert.equal(ctx.orgPosts.length,1);
   counts(els,2,0,1,1);
   assert.equal(els.notice.textContent,'1 submitted · 1 paused');
@@ -510,6 +512,7 @@ test('paused retries survive key removal, new reports, restoring access and a mi
   assert.equal(els.hausNew.textContent,'1');
   assert.equal(els.orgNew.textContent,'1');
   assert.equal(els.orgRetry.textContent,'1');
+  assert.equal(els.dependencies.textContent,'1 Spam.org report will wait for Spamhaus to accept the corresponding message. Spam.org retries skip Spamhaus.');
   assert.deepEqual(ctx.posts,[original('First'),source('Second'),original('Third')]);
   assert.deepEqual(ctx.orgPosts.map(p=>p.body),['First','Third','First'].map(original));
   counts(els,3,0,3,0);
@@ -860,4 +863,26 @@ test('a previous confirmation cannot authorize a later batch when its dialog is 
   assert.equal(els.progressText.textContent,'');
   assert.equal(els.send.disabled,false);
   counts(els,2,1,1,0);
+});
+
+test('malformed Spamhaus statuses pause later messages and never unlock Spam.org',async t=>{
+  skipBatchWait(t);
+  for(const receipt of [{status:[208]},{status:'bad',id:'receipt'}]){
+    const ctx=await ready();
+    await enableOrg(ctx);
+    addOrg(ctx,'Waiting');
+    addOrg(ctx,'Malformed');
+    let attempts=0;
+    const respond=global.fetch;
+    global.fetch=async(url,opts)=>{
+      if(!url.endsWith('/add/email'))return respond(url,opts);
+      attempts++;
+      return Response.json(receipt);
+    };
+    await ctx.send();
+    assert.equal(ctx.orgPosts.length,0);
+    assert.equal(attempts,1);
+    counts(ctx.els,2,1,0,1);
+    assert.match(ctx.els.notice.textContent,/Unconfirmed.*Spamhaus Dashboard/);
+  }
 });

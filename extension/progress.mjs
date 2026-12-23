@@ -1,12 +1,10 @@
-import {primary} from './services.mjs';
 import {plural} from './feedback.mjs';
 
 export function deliveryProgress($){
+  function prepare(label){
+    $('progressText').textContent=label;
+  }
   function update(processed,count){
-    if(processed===undefined){
-      $('progressText').textContent='Checking '+primary.name+' categories…';
-      return;
-    }
     const done=processed===count;
     const percent=done?100:Math.min(99,Math.round(100*processed/count));
     $('progressText').textContent=done?'Processing complete. 100%':
@@ -19,5 +17,5 @@ export function deliveryProgress($){
     $('progress').hidden=true;
     $('progressText').textContent='';
   }
-  return {update,reset};
+  return {prepare,update,reset};
 }

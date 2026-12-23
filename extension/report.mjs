@@ -1,9 +1,9 @@
-import {apiServices,optionalServices,primary,complaint,dashboards} from './services.mjs';
+import {apiServices,optionalServices,primary,dashboards} from './services.mjs';
 import {renderServices} from './service-ui.mjs';
 import {sendBatch} from './delivery.mjs';
 import {createCard} from './cards.mjs';
 import {feedback} from './feedback.mjs';
-import {createRow,findDuplicate,plan,total,status as messageStatus,submitButton} from './queue.mjs';
+import {createRow,findDuplicate,plan,status as messageStatus,submitButton} from './queue.mjs';
 import {keyPanel} from './settings.mjs';
 import {requireConsent} from './consent.mjs';
 import {acquisitionControls} from './acquisition.mjs';
@@ -25,9 +25,8 @@ const fields=renderServices($);
 const controls={};
 for(const service of apiServices)controls[service.slot]=keyPanel(service,fields[service.slot],run);
 const panels=Object.values(controls);
-const {haus,org}=controls;
+const primaryPanel=controls[primary.slot];
 const ui=views($,()=>panels.forEach(panel=>panel.resetInput()),refresh);
-$('reviewTerms').textContent='Review '+complaint.name+' Settings to resume paused reports';
 const available=({slot,requires})=>controls[requires.slot].ready()&&controls[slot].ready();
 const messages=feedback($);
 const {notice}=messages;
@@ -40,21 +39,26 @@ async function run(task){
   refresh();
   try{await task()}finally{
     // Losing access clears only uncommitted choices. Accepted rows keep their retries.
-    if(!available(complaint)){
-      for(const row of rows)if(row.reports.haus!=='submitted')row.reports.org=null;
+    for(const service of optionalServices){
+      if(available(service))continue;
+      for(const row of rows)if(row.reports[service.requires.slot]!=='submitted')row.reports[service.slot]=null;
     }
     busy=false;
     refresh();
   }
 }
-function refresh(changed=rows){
+function optionalAvailability(){
   const availability={};
   for(const service of optionalServices){
     const hasKeys=controls[service.requires.slot].hasKey()&&controls[service.slot].hasKey();
     availability[service.slot]={ready:available(service),hasKeys};
   }
+  return availability;
+}
+function refresh(changed=rows){
+  const availability=optionalAvailability();
   for(const row of changed)cards.get(row).draw({busy,availability});
-  const batch=plan(rows,availability.org.ready);
+  const batch=plan(rows,availability);
   messages.update(batch);
   $('count').textContent=String(rows.length);
   for(const [name,n] of Object.entries(batch.counts))$(name).textContent=String(n);
@@ -63,7 +67,9 @@ function refresh(changed=rows){
   $('done').disabled=busy&&!$('settings').hidden;
   $('clear').disabled=busy||acquisition.importing||!rows.length;
   for(const panel of panels)panel.update(busy);
-  const button=submitButton(batch,haus.ready(),sending);
+  const button=submitButton(batch,primaryPanel.ready(),sending);
+  const paused=optionalServices.filter(({slot})=>batch.calls[slot].paused);
+  if(paused.length)$('reviewTerms').textContent='Review '+paused.map(service=>service.name).join(' and ')+' Settings to resume paused reports';
   $('reviewTerms').hidden=busy||!$('settings').hidden||!batch.paused||!!button.settings;
   $('send').textContent=button.label;
   $('send').disabled=busy||acquisition.importing||button.disabled;
@@ -73,7 +79,7 @@ function refresh(changed=rows){
 function configure(){
   if(busy)return;
   if($('settings').hidden)ui.settings();
-  (haus.ready()?org:haus).focus();
+  panels.find(panel=>!panel.ready())?.focus();
 }
 $('reviewTerms').onclick=configure;
 
@@ -100,8 +106,9 @@ function onRemove(row){
   else ($('capture').disabled?$('pasteToggle'):$('capture')).focus();
 }
 function onChoose(row,slot,checked){
-  if(slot===complaint.slot&&!busy&&available(complaint)&&row.bytes>=complaint.minimum&&row.reports.haus!=='submitted'){
-    row.reports.org=checked?'pending':null;
+  const service=optionalServices.find(item=>item.slot===slot);
+  if(service&&!busy&&available(service)&&row.bytes>=(service.minimum??0)&&row.reports[service.requires.slot]!=='submitted'){
+    row.reports[slot]=checked?'pending':null;
   }
   refresh([row]);
 }
@@ -153,7 +160,7 @@ async function deliver(batch){
       messages.reset();
       refresh([]);
     },
-    onChange:row=>refresh([row]),progress:progress.update
+    onChange:row=>refresh([row]),onPrepare:progress.prepare,progress:progress.update
   });
   if(blocked){
     controls[blocked.slot].invalidate(reason);
@@ -167,15 +174,15 @@ async function deliver(batch){
 const submitReports=()=>run(async()=>{
   // Freeze the exact destinations before confirmation. Later additions are
   // visible immediately, but cannot join an already reviewed batch.
-  const batch=plan(rows,available(complaint));
-  if(acquisition.importing||!haus.ready()||!batch.work.length)return;
+  const batch=plan(rows,optionalAvailability());
+  if(acquisition.importing||!primaryPanel.ready()||!batch.work.length)return;
   try{
     if(!await confirmBatch($,batch))return;
     await deliver(batch);
   }catch{
     if(sending){
       const affected=new Set(batch.work.map(item=>item.row).filter(row=>messageStatus(row)!=='submitted'));
-      const text='Interrupted. Check '+dashboards(total(batch.haus),total(batch.org))+' before retrying.';
+      const text='Interrupted. Check '+dashboards(batch.destinations)+' before retrying.';
       messages.finish([{text,affected}]);
     }else notice('Could not prepare submission. No email sent.','error');
   }finally{

@@ -51,26 +51,43 @@ function displayHeader(value, sender=false){
   return [short,mailbox.slice(0,220)].filter(Boolean).join(' ');
 }
 
-export class IncompleteSourceError extends Error {}
+export class IncompleteSourceError extends Error {
+  constructor(){super('Complete original message source required.')}
+}
+
+// Keep the acceptance rules here. Chrome serializes script arguments as JSON,
+// so the isolated reader receives only bundled pattern text and flags.
+const rules={
+  start:/^[\w-]+:/,
+  separator:/\r?\n\r?\n/,
+  fold:/\r?\n[ \t]+/g,
+  sender:/^from:[ \t]*\S/im,
+  routing:/^(received|date|message-id|return-path):[ \t]*\S/im,
+  body:/\S/,
+  forbidden:/\0/
+};
+export const capturePatterns=Object.fromEntries(
+  Object.entries(rules).map(([name,pattern])=>[name,[pattern.source,pattern.flags]])
+);
 
 export function inspect(raw){
   const bytes=new TextEncoder().encode(raw).length;
   if(bytes>messageMaxBytes) throw Error(sizeLimitError);
-  const [head,...body]=raw.split(/\r?\n\r?\n/);
-  if(!body.join('').trim() || !/^from:[ \t]*\S/im.test(head) ||
-     !/^(received|date|message-id|return-path):/im.test(head) ||
-     !/^[\w-]+:/.test(head) || raw.includes('\0'))
-    throw new IncompleteSourceError('Complete original message source required.');
-  const unfolded=head.replace(/\r?\n[ \t]+/g,' ');
+  const separator=rules.separator.exec(raw);
+  if(!rules.start.test(raw)||rules.forbidden.test(raw)||!separator||!rules.body.test(raw.slice(separator.index)))
+    throw new IncompleteSourceError();
+  const unfolded=raw.slice(0,separator.index).replace(rules.fold,' ');
+  if(!rules.sender.test(unfolded)||!rules.routing.test(unfolded))
+    throw new IncompleteSourceError();
   const from=displayHeader(unfolded.match(/^from:(.*)$/im)?.[1]||'',true);
   const subject=displayHeader(unfolded.match(/^subject:(.*)$/im)?.[1]||'')||'(No subject)';
   return {raw,bytes,from,subject,attachment:/^content-disposition:\s*attachment/im.test(raw)};
 }
-export async function readFile(f){
-  if(!/\.eml$/i.test(f.name)) throw Error('Select an .eml file.');
-  if(f.size>messageMaxBytes)throw Error(sizeLimitError);
+export async function readFile(file){
+  if(!/\.eml$/i.test(file.name)) throw Error('Select an .eml file.');
+  if(file.size>messageMaxBytes)throw Error(sizeLimitError);
   let bytes;
-  try{bytes=await f.arrayBuffer()}
+  try{bytes=await file.arrayBuffer()}
   catch{throw Error('Unable to read this file.')}
   try{return new TextDecoder('utf-8',{fatal:true}).decode(bytes)}
   catch{throw Error('Select a UTF-8 .eml file.')}

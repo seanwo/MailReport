@@ -1,3 +1,4 @@
+import {primary} from '../extension/services.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {html,manifest,source,profile,launch,ready,find,counts,checkbox,addOrg,enableOrg} from './helpers/window.mjs';
@@ -374,4 +375,37 @@ test('typing a key and changing another message leave existing cards untouched',
   els.key.oninput();
   assert.equal(els.save.hidden,false);
   assert.equal(draws,0);
+});
+
+test('Settings accepts only explicit key validation success and displays the service label',async t=>{
+  let result={category:'spam',ok:false,label:'Check failed'};
+  t.mock.method(primary,'check',async()=>result);
+  const ctx=await launch(),{els,state}=ctx;
+  els.keyToggle.click();
+  await ctx.save();
+  assert.equal(state.session.apiKey,undefined);
+  assert.equal(els.lookup.textContent,'Check failed');
+  result={ok:true,label:'Key verified'};
+  await ctx.save();
+  assert.equal(state.session.apiKey,'demo');
+  assert.equal(els.lookup.textContent,'Key verified');
+  result={ok:'false',label:'Invalid response'};
+  await els.check.click();
+  assert.equal(els.lookup.className,'error');
+  assert.equal(els.lookup.textContent,'Invalid response');
+});
+
+test('dismissing key feedback restores focus to the available key control',async()=>{
+  const {els}=await ready();
+  els.keyToggle.click();
+  await els.check.click();
+  els.dismissKey.focus();
+  els.dismissKey.click();
+  assert.equal(document.activeElement,els.check);
+  assert.equal(els.lookup.textContent,'');
+  await els.forget.click();
+  els.dismissKey.focus();
+  els.dismissKey.click();
+  assert.equal(document.activeElement,els.key);
+  assert.equal(els.keyInfo.textContent,'');
 });

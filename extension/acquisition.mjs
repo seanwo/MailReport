@@ -68,8 +68,8 @@ export function acquisitionControls($,{add,messages,onImportChange}){
     onImportChange();
     const counts={added:0,duplicate:0},errors=[];
     try{
-      for(const f of files){
-        try{counts[add(await readFile(f),'file')]++}
+      for(const file of files){
+        try{counts[add(await readFile(file),'file')]++}
         catch(e){errors.push(e)}
       }
       if(!errors.length)panel('fileToggle','filePanel',false);

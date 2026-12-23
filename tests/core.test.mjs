@@ -2,7 +2,7 @@ import {visibleSource,webmailTarget} from '../extension/webmail.mjs';
 import {messageMaxBytes} from '../extension/limits.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {inspect,readFile} from '../extension/core.mjs';
+import {capturePatterns,inspect,readFile} from '../extension/core.mjs';
 const raw='Received: from test.invalid\r\nFrom: Sender <sender@example.invalid>\r\nSubject: Example\r\n continued\r\n\r\nThis is a local "test".';
 test('keeps message verbatim and unfolds summary',async()=>{
  assert.equal(inspect(raw).subject,'Example continued');
@@ -60,16 +60,16 @@ test('limits decoded labels without breaking emoji or dropping the sender addres
 function simulateSource({selection,origin='https://outlook.live.com',search='',nodes=[],activeElement=null,dialogs=[]}={}){
  global.location={origin,search};
  global.document={getSelection:()=>selection,activeElement,querySelectorAll:selector=>selector.startsWith('[role=')?dialogs:nodes};
- return visibleSource(webmailTarget(origin),messageMaxBytes);
+ return visibleSource(webmailTarget(origin),messageMaxBytes,capturePatterns);
 }
 test('capture rejects stale origins and invalid reader settings before accessing the DOM',()=>{
  const origin='https://mail.google.com';
  const target=webmailTarget(origin);
  global.location={origin};
  global.document={get activeElement(){assert.fail('read page before validation')}};
- for(const limit of [undefined,NaN,0,-1,1.5])assert.deepEqual(visibleSource(target,limit),{});
- assert.deepEqual(visibleSource({id:'unknown',origin},messageMaxBytes),{});
- assert.deepEqual(visibleSource(webmailTarget('https://outlook.live.com'),messageMaxBytes),{});
+ for(const limit of [undefined,NaN,0,-1,1.5])assert.deepEqual(visibleSource(target,limit,capturePatterns),{});
+ assert.deepEqual(visibleSource({id:'unknown',origin},messageMaxBytes,capturePatterns),{});
+ assert.deepEqual(visibleSource(webmailTarget('https://outlook.live.com'),messageMaxBytes,capturePatterns),{});
 });
 test('automatic capture skips hidden text and requires a supported source view',()=>{
  const origin='https://mail.google.com';
@@ -133,4 +133,36 @@ test('Outlook skips nested source fragments and uses the complete visible origin
  const nodes=[nested,{textContent:''},{textContent:'Dialog title'},complete];
  const dialog={getClientRects:()=>[1],querySelectorAll:q=>q==='div,section'?nodes:[]};
  assert.deepEqual(simulateSource({dialogs:[dialog]}),{raw});
+});
+
+test('partial selections block fallback to a different visible message on both sites',()=>{
+ const nodes=[{getClientRects:()=>[1],textContent:raw}];
+ for(const origin of ['https://mail.google.com','https://outlook.live.com']){
+  const page={origin,search:'?view=om',nodes};
+  for(const selection of ['From: a@example.invalid\nSubject: Partial\n\nBody','Selected body text']){
+   assert.deepEqual(simulateSource({...page,selection}),{incomplete:true});
+   const activeElement={tagName:'TEXTAREA',value:selection,selectionStart:0,selectionEnd:selection.length};
+   assert.deepEqual(simulateSource({...page,activeElement}),{incomplete:true});
+  }
+  assert.deepEqual(simulateSource({...page,selection:''}),{raw});
+ }
+});
+
+test('folded sender and routing values validate without changing the original',async()=>{
+ const folded='From:\r\n Sender <sender@example.invalid>\r\nDate:\r\n\t1 Jan 2025\r\n\r\nBody';
+ const file=await readFile(new File([folded],'folded.eml'));
+ assert.equal(inspect(file).from,'Sender <sender@example.invalid>');
+ assert.equal(inspect(file).raw,folded);
+ assert.deepEqual(simulateSource({selection:folded}),{raw:folded});
+});
+
+test('empty routing fields alone cannot qualify a message',()=>{
+ for(const header of ['Date','Message-ID','Received','Return-Path']){
+  const empty='From: sender@example.invalid\n'+header+': \t\nSubject: Example\n\nBody';
+  assert.throws(()=>inspect(empty),/Complete original/);
+  assert.deepEqual(simulateSource({selection:empty}),{incomplete:true});
+  const valid=empty.replace('Subject:', 'Received: from test.invalid\nSubject:');
+  assert.equal(inspect(valid).raw,valid);
+  assert.deepEqual(simulateSource({selection:valid}),{raw:valid});
+ }
 });

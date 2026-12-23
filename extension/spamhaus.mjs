@@ -3,26 +3,36 @@ import {inspect,requestTimeout} from './core.mjs';
 const api='https://submit.spamhaus.org/portal/api/v1/';
 export const hausReason='I received this unsolicited email and suspect it is spam.';
 
-// Resolve the two Spamhaus examples against the server's current list.
-// Never try a second category by automatically resending a message.
-function options(key){
+function requestOptions(key){
   return {credentials:'omit',redirect:'error',cache:'no-store',
     headers:{'Authorization':'Bearer '+key},signal:AbortSignal.timeout(requestTimeout)};
 }
+// Only an absent API status may inherit HTTP success. Never coerce a receipt.
+function responseCode(response,data){
+  if(!response.ok||data?.status===undefined)return response.status;
+  return Number.isInteger(data.status)?data.status:undefined;
+}
+
 export async function checkHaus(key){
   if(!key)return {label:'Enter your API key first.'};
-  let r, data;
+  let response, data;
   try{
-    r=await fetch(api+'lookup/threats-types',options(key));
-    data=await r.json().catch(()=>null);
+    response=await fetch(api+'lookup/threats-types',requestOptions(key));
+    data=await response.json().catch(()=>null);
   }catch{return {label:'Category lookup failed. Check your connection and browser site access.'}}
-  const code=r.ok ? Number(data?.status)||r.status : r.status;
+  return lookupResult(response,data);
+}
+
+// Resolve the two Spamhaus examples against the server's current list.
+// Never try a second category by automatically resending a message.
+function lookupResult(response,data){
+  const code=responseCode(response,data);
   if(code===401||code===403)return {label:'Lookup denied ('+code+'). Check your key and account permissions.'};
   if(code===429)return {label:'Lookup rate limited (429). Wait before retrying.'};
-  if(code!==200||!Array.isArray(data))return {label:'Unexpected category response (HTTP '+r.status+').'};
+  if(code!==200||!Array.isArray(data))return {label:'Unexpected category response (HTTP '+response.status+').'};
   for(const scope of ['email','*']){
     for(const category of ['spam','source-of-spam']){
-      if(data.some(t=>t?.type===scope&&t.code===category)){
+      if(data.some(threat=>threat?.type===scope&&threat.code===category)){
         return {category};
       }
     }
@@ -33,9 +43,9 @@ export async function checkHaus(key){
 // Avoid exposing arbitrary response text. It could echo the submitted message.
 function rejection(data, status, code, category){
   const fields=[data?.message,data?.detail,data?.error?.message,data?.error,
-    ...(Array.isArray(data?.detail)?data.detail.flatMap(d=>[d?.msg,...(Array.isArray(d?.loc)?d.loc:[])]):[]),
+    ...(Array.isArray(data?.detail)?data.detail.flatMap(detail=>[detail?.msg,...(Array.isArray(detail?.loc)?detail.loc:[])]):[]),
     ...Object.keys(data?.errors||{})];
-  const text=fields.filter(v=>typeof v==='string').join(' ').toLowerCase();
+  const text=fields.filter(value=>typeof value==='string').join(' ').toLowerCase();
   const tag='HTTP '+status+(status===code?'':' / API '+code)+' · '+category+' · ';
   // Message-specific errors need not pause unrelated reports.
   const sourceError=detail=>({label:tag+detail,outcome:'rejected'});
@@ -55,20 +65,24 @@ export async function submitHaus(key,raw,category){
   if(!['spam','source-of-spam'].includes(category))throw Error('Check the email category before sending.');
   inspect(raw);
   const payload={threat_type:category,reason:hausReason,source:{object:raw}};
-  let r,data;
+  let response,data;
   try{
-    const request=options(key);
+    const request=requestOptions(key);
     request.headers['Content-Type']='application/json';
-    r=await fetch(api+'submissions/add/email',{...request,method:'POST',body:JSON.stringify(payload)});
-    const body=await r.text();
+    response=await fetch(api+'submissions/add/email',{...request,method:'POST',body:JSON.stringify(payload)});
+    const body=await response.text();
     try{data=JSON.parse(body)}catch{data={message:body.slice(0,500)}}
   }catch{return {outcome:'uncertain',label:'Delivery uncertain. Check the Spamhaus Dashboard before retrying.'}}
-  const code=r.ok ? Number(data?.status)||r.status : r.status;
+  return submissionResult(response,data,category);
+}
+
+function submissionResult(response,data,category){
+  const code=responseCode(response,data);
   if(code===208)return {outcome:'submitted',label:'Already reported'};
-  if(code===200 && r.ok && typeof data?.id==='string' && data.id.trim())return {outcome:'submitted',label:'Submitted'};
-  if(code===400||code===422)return rejection(data,r.status,code,category);
+  if(code===200 && response.ok && typeof data?.id==='string' && data.id.trim())return {outcome:'submitted',label:'Submitted'};
+  if(code===400||code===422)return rejection(data,response.status,code,category);
   if(code===413)return {outcome:'rejected',label:'Too large for Spamhaus.'};
   if(code===401||code===403)return {outcome:'paused',label:'Access denied. Check your API key and account.'};
   if(code===429)return {outcome:'paused',label:'Rate limited. Wait before retrying.'};
-  return {outcome:'uncertain',label:'Unconfirmed (HTTP '+r.status+'). Check the Spamhaus Dashboard before retrying.'};
+  return {outcome:'uncertain',label:'Unconfirmed (HTTP '+response.status+'). Check the Spamhaus Dashboard before retrying.'};
 }

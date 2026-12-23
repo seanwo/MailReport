@@ -1,6 +1,6 @@
 import {spamOrgMinBytes} from './limits.mjs';
-import {checkHaus,hausReason} from './spamhaus.mjs';
-import {checkOrg,orgAccess,orgReason} from './spamorg.mjs';
+import {checkHaus,hausReason,submitHaus} from './spamhaus.mjs';
+import {checkOrg,orgAccess,orgReason,submitOrg} from './spamorg.mjs';
 import {spamCopTab} from './spamcop.mjs';
 
 // id identifies stored credentials. slot preserves the existing queue and DOM names.
@@ -12,7 +12,16 @@ export const primary={
   terms:'https://submit.spamhaus.org/terms-conditions/',
   title:'Improve spam detection',
   description:'Help identify spam campaigns and improve email filtering worldwide. Spamhaus is SpamBeacon’s primary reporting service.',
-  check:checkHaus,reason:hausReason
+  reason:hausReason,
+  async check(key){
+    const {category,label}=await checkHaus(key);
+    return category?{ok:true,label:'Connected to '+primary.name}:{ok:false,label};
+  },
+  preparationLabel:'Checking Spamhaus categories…',
+  async prepare(key){
+    const {category,label}=await checkHaus(key);
+    return category?{send:raw=>submitHaus(key,raw,category)}:{label};
+  }
 };
 
 export const complaint={
@@ -23,7 +32,8 @@ export const complaint={
   title:'File abuse complaints',
   description:'Use Spam.org to file trackable complaints about unsolicited email you never subscribed to.',
   caution:'Your email may be shared with the sender and the subject made public.',
-  check:checkOrg,access:orgAccess,minimum:spamOrgMinBytes,reason:orgReason
+  check:checkOrg,access:orgAccess,minimum:spamOrgMinBytes,reason:orgReason,
+  prepare:key=>({send:raw=>submitOrg(key,raw)})
 };
 
 export const services=[primary,complaint,{
@@ -37,6 +47,6 @@ export const optionalServices=apiServices.filter(service=>service.requires);
 export const manualServices=services.filter(service=>service.method==='manual');
 export const dashboardLabel=service=>service.name+' '+service.dashboardTitle;
 
-export function dashboards(haus,org){
-  return [haus&&'the '+dashboardLabel(primary),org&&dashboardLabel(complaint)].filter(Boolean).join(' and ');
+export function dashboards(destinations){
+  return destinations.map(service=>(service===primary?'the ':'')+dashboardLabel(service)).join(' and ');
 }

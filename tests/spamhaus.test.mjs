@@ -114,3 +114,16 @@ test('handles nested field locations and plain text server errors',async()=>{
  global.fetch=async()=>new Response('unable to parse email content',{status:400});
  assert.match((await submitHaus('demo',raw,'spam')).label,/Email source/);
 });
+
+test('an explicit malformed Spamhaus status cannot fall back to HTTP success',async t=>{
+ let receipt;
+ t.mock.method(global,'fetch',async()=>Response.json(receipt));
+ for(const status of [[208],[200],null,false,'','bad','200','208',0,200.5,{}]){
+  receipt={id:'receipt',status};
+  assert.equal((await submitHaus('fake',raw,'spam')).outcome,'uncertain',JSON.stringify(status));
+ }
+ receipt={status:208};
+ assert.equal((await submitHaus('fake',raw,'spam')).label,'Already reported');
+ receipt={id:'receipt',status:200};
+ assert.equal((await submitHaus('fake',raw,'spam')).label,'Submitted');
+});

@@ -1,12 +1,15 @@
+import {apiServices} from './services.mjs';
 import {inspect} from './core.mjs';
 
 // Only acquisition history and delivery state can change after acceptance.
 // The original and its display fields stay independent of the card lifecycle.
 export function createRow(raw,input){
+  const reports={inFlight:null,results:{}};
+  for(const {slot,requires} of apiServices)reports[slot]=requires?null:'pending';
   return Object.freeze({
     ...inspect(raw),
     inputs:new Set([input]),
-    reports:{haus:'pending',org:null,inFlight:null,results:{}}
+    reports
   });
 }
 
@@ -18,11 +21,17 @@ function multipartMarker(headers){
   return boundary?'--'+(boundary[1]||boundary[2]):null;
 }
 
+// Collapse formatting whitespace outside quoted values such as MIME filenames.
+function comparisonHeaders(headers){
+  return headers.replace(/\n[ \t\u00a0]+/g,' ')
+    .replace(/"(?:\\[^\n]|[^"\\\n])*"?|[ \t]+/g,part=>part.startsWith('"')?part:' ');
+}
+
 function comparisonSource(raw){
   const text=raw.replace(/\r\n?/g,'\n').trimEnd();
   const split=text.indexOf('\n\n');
   if(split<0)return text;
-  const headers=text.slice(0,split).replace(/\n[ \t\u00a0]+/g,' ').replace(/[ \t]+/g,' ');
+  const headers=comparisonHeaders(text.slice(0,split));
   const marker=multipartMarker(headers);
   if(!marker)return headers+text.slice(split);
 
@@ -40,7 +49,7 @@ function comparisonSource(raw){
     let end=start;
     while(end<lines.length&&/^(?:[\w-]+:|[ \t\u00a0])/.test(lines[end]))end++;
     if(end===start||lines[end]!=='')continue;
-    const part=lines.slice(start,end).join('\n').replace(/\n[ \t\u00a0]+/g,' ');
+    const part=comparisonHeaders(lines.slice(start,end).join('\n'));
     result.push(part,'');
     const nested=multipartMarker(part);
     if(nested)markers.push(nested);
@@ -48,6 +57,10 @@ function comparisonSource(raw){
   }
   return result.join('\n');
 }
+
+// A frozen row owns its original for its lifetime. Weak keys let removed rows
+// and their comparison strings be collected without a separate cleanup path.
+const comparisons=new WeakMap();
 
 export function findDuplicate(rows,raw,input){
   if(!rows.length)return;
@@ -60,19 +73,28 @@ export function findDuplicate(rows,raw,input){
   const clipboard=other&&source.replaceAll('\u00a0',' ');
   let alternate;
   for(const row of rows){
-    const prior=comparisonSource(row.raw);
-    if(prior===source)return row;
-    if(other&&row.inputs.has(other)&&!alternate&&prior.replaceAll('\u00a0',' ')===clipboard)alternate=row;
+    let prior=comparisons.get(row);
+    if(!prior){
+      prior={source:comparisonSource(row.raw)};
+      comparisons.set(row,prior);
+    }
+    if(prior.source===source)return row;
+    if(other&&row.inputs.has(other)&&!alternate){
+      prior.clipboard??=prior.source.replaceAll('\u00a0',' ');
+      if(prior.clipboard===clipboard)alternate=row;
+    }
   }
   return alternate;
 }
 
-// Each row has one Spamhaus state and an optional Spam.org state.
-// The visible counts are messages, whereas the confirmation counts service calls.
+// Count messages once, even if several selected destinations have failed.
 export function status({reports}){
-  if(reports.haus==='failed'||reports.org==='failed')return 'failed';
-  if(reports.haus==='submitted' && (!reports.org||reports.org==='submitted'))return 'submitted';
-  return 'pending';
+  let state='submitted';
+  for(const {slot} of apiServices){
+    if(reports[slot]==='failed')return 'failed';
+    if(reports[slot]==='pending')state='pending';
+  }
+  return state;
 }
 
 // A paused second step still has a pending or failed state for retry planning.
@@ -85,44 +107,52 @@ export function queueSummary({summary:counts}){
   return {text,tone:counts.failed?'error':''};
 }
 
-// A new Spam.org step depends on Spamhaus. A previously accepted row does not.
-export function eligible({sendHaus,sendOrg,row},paused){
-  return (sendHaus&&!paused.haus)||(sendOrg&&!paused.org&&row.reports.haus==='submitted');
+// A service pause cannot block a retry whose prerequisite already succeeded.
+export function eligible(row,{slot,requires},paused){
+  return !paused[slot]&&row.reports[slot]!=='submitted'&&
+    (!requires||row.reports[requires.slot]==='submitted');
 }
 
 export const total=counts=>counts.fresh+counts.retry;
 
-export function plan(rows,orgReady){
+export function plan(rows,availability={}){
   const work=[];
   const counts={pending:0,submitted:0,failed:0};
   const summary={submitted:0,failed:0,paused:0,pending:0};
-  const haus={fresh:0,retry:0},org={fresh:0,retry:0};
-  let waiting=0,paused=0,retries=0;
+  const calls={};
+  for(const {slot} of apiServices)calls[slot]={fresh:0,retry:0,waiting:0,paused:0};
+  let paused=0,retries=0;
   for(const row of rows){
     const {reports}=row;
     const state=status(row);
     counts[state]++;
-    const blocked=!orgReady&&reports.haus==='submitted'&&state!=='submitted';
-    summary[blocked?'paused':state]++;
-    if(state==='submitted')continue;
-    const sendHaus=reports.haus!=='submitted';
-    const wantsOrg=!!reports.org && reports.org!=='submitted';
-    const sendOrg=wantsOrg && orgReady;
-    if(wantsOrg&&!orgReady)paused++;
-    if(!sendHaus&&!sendOrg)continue;
-    if(sendHaus)haus[reports.haus==='failed'?'retry':'fresh']++;
-    if(sendOrg)org[reports.org==='failed'?'retry':'fresh']++;
-    if(sendHaus&&sendOrg)waiting++;
-    if(state==='failed')retries++;
-    work.push({row,sendHaus,sendOrg});
+    const steps=[];
+    for(const service of apiServices){
+      const {slot,requires}=service;
+      const current=reports[slot];
+      if(!current||current==='submitted')continue;
+      if(requires&&!availability[slot]?.ready){
+        calls[slot].paused++;
+        paused++;
+        continue;
+      }
+      if(requires&&reports[requires.slot]!=='submitted')calls[slot].waiting++;
+      calls[slot][current==='failed'?'retry':'fresh']++;
+      steps.push(service);
+    }
+    summary[state!=='submitted'&&!steps.length?'paused':state]++;
+    if(!steps.length)continue;
+    if(steps.some(({slot})=>reports[slot]==='failed'))retries++;
+    work.push({row,steps});
   }
-  return {work,counts,summary,haus,org,waiting,paused,retries};
+  const destinations=apiServices.filter(({slot})=>total(calls[slot]));
+  return {work,counts,summary,calls,destinations,paused,retries};
 }
 
-export function submitButton(batch,hausReady,sending){
+export function submitButton(batch,primaryReady,sending){
   if(sending)return {label:'Submitting…',disabled:true};
-  if(batch.work.length&&hausReady)return {label:'Submit Reports',disabled:false};
+  if(batch.work.length&&primaryReady)return {label:'Submit Reports',disabled:false};
   if(!batch.work.length&&!batch.paused&&batch.counts.submitted)return {label:'All Reports Submitted',disabled:true};
-  if(!hausReady||batch.paused)return {label:'Review Settings',disabled:false,settings:true};
+  if(!primaryReady||batch.paused)return {label:'Review Settings',disabled:false,settings:true};
   return {label:'Submit Reports',disabled:true};
 }

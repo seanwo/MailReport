@@ -33,22 +33,26 @@ export function reportingPage(raw,maxUnits){
   if(boxes.length!==1 || box.name!=='spam' || box.disabled || box.readOnly ||
      !box.getClientRects().length || getComputedStyle(box).visibility!=='visible')return 'unknown';
   if(raw===undefined)return 'ready';
-  const text = raw.replace(/\r\n?/g,'\n');
-  const limit = form.getAttribute('onsubmit')?.match(/formval\(\s*(\d+)\s*\)/);
-  if(!Number.isSafeInteger(maxUnits) || maxUnits<1 || text.length>maxUnits || (limit && text.length>Number(limit[1])) ||
-     (box.maxLength>=0 && text.length>box.maxLength))return 'large';
-  box.value = text;
-  return box.value===text ? 'filled' : 'unknown';
+  return fillTextarea(form,box);
+
+  function fillTextarea(form,box){
+    const text = raw.replace(/\r\n?/g,'\n');
+    const limit = form.getAttribute('onsubmit')?.match(/formval\(\s*(\d+)\s*\)/);
+    if(!Number.isSafeInteger(maxUnits) || maxUnits<1 || text.length>maxUnits || (limit && text.length>Number(limit[1])) ||
+       (box.maxLength>=0 && text.length>box.maxLength))return 'large';
+    box.value = text;
+    return box.value===text ? 'filled' : 'unknown';
+  }
 }
 
-function allowed(url){
+function isReportingSite(url){
   try{return sites.includes(new URL(url).origin+'/')}catch{return false}
 }
 
 // One controller per card. Only the first verified fill is armed, including across login.
 export function spamCopTab(raw, render, api=chrome){
-  let tabId, phase='idle', revision=0, running=false, disposed=false;
-  const large=tooLarge(raw);
+  let tabId, phase='idle', revision=0, openingTab=false, disposed=false;
+  const exceedsLimit=tooLarge(raw);
   function show(next, message){
     phase=next;
     const retry=next==='failed'||next==='occupied';
@@ -60,106 +64,123 @@ export function spamCopTab(raw, render, api=chrome){
       message, phase, disabled:next==='large' || (next==='opening' && !hasTab)
     });
   }
-  function detach(){
+  function detachTab(){
     revision++;
     if(tabId!==undefined){
-      api.tabs.onUpdated.removeListener(updated);
-      api.tabs.onRemoved.removeListener(removed);
+      api.tabs.onUpdated.removeListener(onTabUpdated);
+      api.tabs.onRemoved.removeListener(onTabRemoved);
       tabId=undefined;
     }
   }
   function reset(){
-    detach();
-    if(large)show('large','Message exceeds SpamCop’s size limit');
+    detachTab();
+    if(exceedsLimit)show('large','Message exceeds SpamCop’s size limit');
     else show('idle','Optional');
   }
-  function removed(id){if(id===tabId)reset()}
-  function updated(id,change,tab){
+  function onTabRemoved(id){if(id===tabId)reset()}
+  function onTabUpdated(id,change,tab){
     if(id!==tabId)return;
-    if(change.status==='loading')revision++;
+    if(change.status==='loading'){
+      revision++;
+      if(phase==='filling')show('failed','Page changed. Check the form before retrying.');
+    }
     if(change.status!=='complete')return;
-    if(!allowed(tab.url)){reset();return}
-    if(['opening','login','split'].includes(phase))void check(tab);
+    if(!isReportingSite(tab.url)){reset();return}
+    if(['opening','login','split'].includes(phase))void checkForm(tab);
   }
-  async function check(tab){
+  function showFormResult(result){
+    switch(result){
+      case 'filled': return show('filled','Form ready for review');
+      case 'login': return show('login','Waiting for sign-in');
+      case 'split': return show('split','Select the all-in-one form in SpamCop');
+      case 'occupied': return show('occupied','The form already contains text');
+      case 'large': return show('large','Message exceeds SpamCop’s size limit');
+      default: show('failed','SpamCop form unavailable');
+    }
+  }
+  async function checkForm(tab){
     if(disposed || tab.id!==tabId || tab.status!=='complete' || tab.pendingUrl)return;
-    if(!allowed(tab.url)){reset();return}
-    const token=++revision;
+    if(!isReportingSite(tab.url)){reset();return}
+    const checkRevision=++revision;
     try{
       const [probe]=await api.scripting.executeScript({target:{tabId},func:reportingPage});
-      if(token!==revision)return;
-      let state=probe?.result;
-      if(state==='ready' && probe.documentId && probe.frameId===0){
+      if(checkRevision!==revision)return;
+      let result=probe?.result;
+      if(result==='ready' && probe.documentId && probe.frameId===0){
+        // Disarm automatic checks before handing the original to this document.
+        show('filling','Preparing form…');
         const [write]=await api.scripting.executeScript({
           target:{tabId,documentIds:[probe.documentId]},func:reportingPage,args:[raw,spamCopMaxUnits]
         });
-        if(token!==revision)return;
-        state=write?.result;
+        if(checkRevision!==revision)return;
+        result=write?.result;
       }
-      switch(state){
-        case 'filled': return show('filled','Form ready for review');
-        case 'login': return show('login','Waiting for sign-in');
-        case 'split': return show('split','Select the all-in-one form in SpamCop');
-        case 'occupied': return show('occupied','The form already contains text');
-        case 'large': return show('large','Message exceeds SpamCop’s size limit');
-        default: show('failed','SpamCop form unavailable');
-      }
+      showFormResult(result);
     }catch{
-      if(token===revision)show('failed','SpamCop form unavailable');
+      if(checkRevision===revision)show('failed','SpamCop form unavailable');
     }
   }
+
+  async function focusExistingTab(id){
+    const tab=await api.tabs.get(id);
+    if(disposed||tabId!==id)return;
+    if(tab.status==='complete'&&!isReportingSite(tab.url)){reset();return}
+    await api.tabs.update(id,{active:true});
+    await api.windows.update(tab.windowId,{focused:true});
+    if(disposed||tabId!==id)return;
+    // Only an explicit retry can re-arm a failed check. View only focuses the tab.
+    if(phase==='failed'||phase==='occupied'){
+      show('opening','Checking form…');
+      await checkForm(await api.tabs.get(id));
+    }
+  }
+
+  // The extension itself is a popup. Open in a regular browsing window.
+  async function createReportingTab(){
+    const browserWindow=await api.windows.getLastFocused({windowTypes:['normal']}).catch(()=>null);
+    if(disposed)return;
+    if(browserWindow?.type==='normal'&&!browserWindow.incognito){
+      return api.tabs.create({windowId:browserWindow.id,url:home,active:true});
+    }
+    const created=await api.windows.create({url:home,type:'normal',focused:true});
+    return created.tabs?.[0]??(await api.tabs.query({windowId:created.id,active:true}))[0];
+  }
+
+  async function watchTab(tab){
+    if(!Number.isInteger(tab?.id))throw Error();
+    tabId=tab.id;
+    api.tabs.onUpdated.addListener(onTabUpdated);
+    api.tabs.onRemoved.addListener(onTabRemoved);
+    show('opening','Opening…');
+    void api.windows.update(tab.windowId,{focused:true}).catch(()=>{});
+    // Catch completion before listener registration, without racing the event.
+    const initialRevision=revision;
+    const current=await api.tabs.get(tab.id);
+    if(!disposed&&initialRevision===revision)await checkForm(current);
+  }
+
+  async function openNewTab(openRevision){
+    show('opening','Opening…');
+    const granted=await api.permissions.contains(access);
+    if(disposed||openRevision!==revision)return;
+    if(!granted){show('failed','Check SpamCop site access in your browser');return}
+    const tab=await createReportingTab();
+    if(!disposed)await watchTab(tab);
+  }
+
   async function open(){
-    if(disposed || running || phase==='large')return;
-    running=true;
-    const token=revision;
+    if(disposed||openingTab||phase==='large')return;
+    openingTab=true;
+    const openRevision=revision;
     try{
-      if(tabId!==undefined){
-        const id=tabId;
-        const tab=await api.tabs.get(id);
-        if(disposed || tabId!==id)return;
-        if(tab.status==='complete' && !allowed(tab.url)){reset();return}
-        await api.tabs.update(id,{active:true});
-        await api.windows.update(tab.windowId,{focused:true});
-        if(disposed || tabId!==id)return;
-        // Only an explicit retry can re-arm a failed check. View only focuses the tab.
-        if(phase==='failed' || phase==='occupied'){
-          show('opening','Checking form…');
-          await check(await api.tabs.get(id));
-        }
-        return;
-      }
-      show('opening','Opening…');
-      // Check for restricted site access before opening a tab.
-      const granted=await api.permissions.contains(access);
-      if(disposed || token!==revision)return;
-      if(!granted){show('failed','Check SpamCop site access in your browser');return}
-      // The extension itself is a popup. Open in a regular browsing window.
-      const win=await api.windows.getLastFocused({windowTypes:['normal']}).catch(()=>null);
-      if(disposed)return;
-      let tab;
-      if(win && win.type==='normal' && !win.incognito){
-        tab=await api.tabs.create({windowId:win.id,url:home,active:true});
-      }else{
-        const created=await api.windows.create({url:home,type:'normal',focused:true});
-        tab=created.tabs?.[0] ?? (await api.tabs.query({windowId:created.id,active:true}))[0];
-      }
-      if(disposed)return;
-      if(!Number.isInteger(tab?.id))throw Error();
-      tabId=tab.id;
-      api.tabs.onUpdated.addListener(updated);
-      api.tabs.onRemoved.addListener(removed);
-      show('opening','Opening…');
-      void api.windows.update(tab.windowId,{focused:true}).catch(()=>{});
-      // Catch completion before listener registration, without racing the event.
-      const initial=revision;
-      const current=await api.tabs.get(tab.id);
-      if(!disposed && initial===revision)await check(current);
+      if(tabId===undefined)await openNewTab(openRevision);
+      else await focusExistingTab(tabId);
     }catch{
-      if(disposed || token!==revision)return;
+      if(disposed||openRevision!==revision)return;
       if(phase==='filled'){show('filled','Unable to switch to the SpamCop tab');return}
       show('failed','Unable to open SpamCop');
-    }finally{running=false}
+    }finally{openingTab=false}
   }
   reset();
-  return {open,dispose(){disposed=true;detach()}};
+  return {open,dispose(){disposed=true;detachTab()}};
 }

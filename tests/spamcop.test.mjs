@@ -394,3 +394,44 @@ test('SpamCop enforces its own ceiling even when the form has no limit',()=>{
   assert.equal(box.value,'');
   assert.equal(injected('a'.repeat(50000),50000),'filled');
 });
+
+test('navigation during a SpamCop write requires explicit retry on the new document',async()=>{
+  const b=browser(),c=b.card(),pending=Promise.withResolvers();
+  let documentId='first';
+  const writes=[];
+  b.api.scripting.executeScript=async({target,args})=>{
+    if(!args)return [{frameId:0,documentId,result:'ready'}];
+    writes.push(target.documentIds[0]);
+    if(writes.length===1)return pending.promise;
+    return [{result:'filled'}];
+  };
+  const opening=c.open();
+  await settle();
+  assert.deepEqual(writes,['first']);
+  documentId='second';
+  await b.complete(1,'ready');
+  pending.resolve([{result:'filled'}]);
+  await opening;
+  assert.deepEqual(writes,['first']);
+  assert.equal(c.view.label,'Retry SpamCop');
+  await c.open();
+  assert.deepEqual(writes,['first','second']);
+  assert.equal(c.view.phase,'filled');
+});
+
+test('a repeated completion event during a SpamCop write cannot start another fill',async()=>{
+  const b=browser(),c=b.card(),pending=Promise.withResolvers();
+  const execute=b.api.scripting.executeScript;
+  b.api.scripting.executeScript=async options=>{
+    const result=await execute(options);
+    return options.args?pending.promise:result;
+  };
+  const opening=c.open();
+  await settle();
+  b.tabs.onUpdated.emit(1,{status:'complete'},b.opened[0]);
+  await settle();
+  pending.resolve([{result:'filled'}]);
+  await opening;
+  assert.equal(b.calls.filter(call=>call.args).length,1);
+  assert.equal(c.view.phase,'filled');
+});

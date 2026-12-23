@@ -12,19 +12,23 @@ export function webmailTarget(origin){
 }
 
 // chrome.scripting serializes this function. Recheck the approved origin before any page read.
-export function visibleSource(target,maxBytes){
+export function visibleSource(target,maxBytes,patterns){
   const readers={gmail:gmailSource,outlook:outlookSource};
   if(!target||location.origin!==target.origin||!Object.hasOwn(readers,target.id)||
-    !Number.isSafeInteger(maxBytes)||maxBytes<1)return {};
+    !Number.isSafeInteger(maxBytes)||maxBytes<1||!patterns)return {};
+  const rules=Object.fromEntries(
+    Object.entries(patterns).map(([name,args])=>[name,new RegExp(...args)])
+  );
   let headersOnly=false, tooLarge=false;
   function candidate(value){
     if(typeof value!=='string')return;
     const text=value.replace(/^(?:[ \t]*\r?\n)+/,'');
-    if(!/^[\w-]+:/.test(text))return;
-    const separator=/\r?\n\r?\n/.exec(text);
+    if(!rules.start.test(text)||rules.forbidden.test(text))return;
+    const separator=rules.separator.exec(text);
     const head=separator?text.slice(0,separator.index):text;
-    if(!/^(received|message-id|date|return-path):/im.test(head))return;
-    if(!/^from:[ \t]*\S/im.test(head)||!separator||!text.slice(separator.index).trim()){
+    const unfolded=head.replace(rules.fold,' ');
+    if(!rules.routing.test(unfolded))return;
+    if(!rules.sender.test(unfolded)||!separator||!rules.body.test(text.slice(separator.index))){
       headersOnly=true;return;
     }
     if(text.length>maxBytes||new TextEncoder().encode(text).length>maxBytes){tooLarge=true;return}
@@ -35,9 +39,12 @@ export function visibleSource(target,maxBytes){
   const selected=focused?.tagName==='TEXTAREA'&&focused.selectionEnd>focused.selectionStart
     ? focused.value.slice(focused.selectionStart,focused.selectionEnd)
     : document.getSelection?.()?.toString();
-  const picked=candidate(selected);
   const failure=()=>tooLarge?{large:true}:headersOnly?{headersOnly:true}:{};
-  if(picked||headersOnly||tooLarge)return picked||failure();
+  // Never substitute a different visible message for an incomplete selection.
+  if(selected){
+    const picked=candidate(selected);
+    return picked||(headersOnly||tooLarge?failure():{incomplete:true});
+  }
   function read(node){
     if(!node.getClientRects().length)return;
     if(node.tagName==='TEXTAREA')return candidate(node.value);
@@ -64,7 +71,7 @@ export function visibleSource(target,maxBytes){
       const nodes=dialog.querySelectorAll?.('div,section')||[];
       for(const node of nodes){
         if(node.parentElement?.closest('pre,textarea,code,[role="textbox"]'))continue;
-        if(!/^[\s]*[\w-]+:/.test(node.textContent||''))continue;
+        if(!rules.start.test((node.textContent||'').trimStart()))continue;
         const found=read(node);
         if(found)return found;
       }

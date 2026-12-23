@@ -1,3 +1,4 @@
+import {capturePatterns,inspect} from '../extension/core.mjs';
 import {visibleSource,webmailTarget} from '../extension/webmail.mjs';
 import {messageMaxBytes} from '../extension/limits.mjs';
 import test from 'node:test';
@@ -183,7 +184,7 @@ test('toolbar, Capture and injected source reader agree on supported webmail ori
     await ctx.els.capture.click();
     assert.deepEqual(calls,allowed?[23,23]:[],origin);
     location.origin=origin;
-    assert.deepEqual(visibleSource(webmailTarget(origin),messageMaxBytes),allowed?{raw}:{},origin);
+    assert.deepEqual(visibleSource(webmailTarget(origin),messageMaxBytes,capturePatterns),allowed?{raw}:{},origin);
   }
   assert.deepEqual(ctx.permissions,[]);
   assert.deepEqual(ctx.posts,[]);
@@ -722,7 +723,7 @@ test('isolated capture rechecks the exact tab origin and limit before reading a 
   let script;
   chrome.scripting.executeScript=async options=>{script=options;return [{result:{}}]};
   await ctx.els.capture.click();
-  const [target,limit]=JSON.parse(JSON.stringify(script.args));
+  const [target,limit,patterns]=JSON.parse(JSON.stringify(script.args));
   assert.deepEqual(target,{id:'outlook',origin});
   assert.equal(limit,150000);
   let reads=0;
@@ -732,12 +733,62 @@ test('isolated capture rechecks the exact tab origin and limit before reading a 
   const read=vm.runInNewContext('('+script.func.toString()+')',{location,document,TextEncoder});
   for(const next of ['https://example.invalid','https://outlook.office.com','https://mail.google.com']){
     location.origin=next;
-    assert.deepEqual({...read(target,limit)},{});
+    assert.deepEqual({...read(target,limit,patterns)},{});
   }
   location.origin=origin;
-  assert.deepEqual({...read(target)},{});
-  assert.deepEqual({...read({id:'unknown',origin},limit)},{});
+  assert.deepEqual({...read(target,undefined,patterns)},{});
+  assert.deepEqual({...read(target,limit)},{});
+  assert.deepEqual({...read({id:'unknown',origin},limit,patterns)},{});
   assert.equal(reads,0);
-  assert.equal(read(target,10).large,true);
-  assert.equal(read(target,limit).raw,raw);
+  assert.equal(read(target,10,patterns).large,true);
+  assert.equal(read(target,limit,patterns).raw,raw);
+});
+
+test('incomplete selected text gives guidance without adding another message',async()=>{
+  const ctx=await ready();
+  await ctx.capture({incomplete:true});
+  counts(ctx.els,0,0,0,0);
+  assert.match(ctx.els.notice.textContent,/selection/i);
+  assert.deepEqual(ctx.posts,[]);
+});
+
+test('MIME header spacing matches without merging quoted filenames or payloads',async()=>{
+  const ctx=await ready();
+  const raw=['From: a@example.invalid','Date: today','Content-Type: multipart/mixed; boundary=b','',
+    '--b','Content-Disposition: attachment; filename="a  b.txt"','','body  text','--b--'].join('\r\n');
+  await ctx.capture({raw});
+  for(const space of ['  ','\t','\r\n   '])ctx.paste(raw.replace('; filename',';'+space+'filename'));
+  counts(ctx.els,1,1,0,0);
+  await ctx.send();
+  assert.deepEqual(ctx.posts,[raw]);
+  ctx.paste(raw.replace('a  b.txt','a b.txt'));
+  ctx.paste(raw.replace('body  text','body text'));
+  counts(ctx.els,3,2,1,0);
+});
+
+test('isolated Capture and queue validation agree on complete originals',async()=>{
+  const ctx=await ready();
+  const origin='https://mail.google.com';
+  browser(ctx,{id:23,url:origin+'/'});
+  let script;
+  chrome.scripting.executeScript=async options=>{script=options;return [{result:{}}]};
+  await ctx.els.capture.click();
+  const args=JSON.parse(JSON.stringify(script.args));
+  let selection;
+  const document={getSelection:()=>selection,querySelectorAll:()=>assert.fail('unexpected fallback')};
+  const read=vm.runInNewContext('('+script.func.toString()+')',{location:{origin},document,TextEncoder});
+  for(const field of ['Received','Date','Message-ID','Return-Path']){
+    for(const newline of ['\n','\r\n']){
+      const text=['From:',' sender@example.invalid',field+':','\tvalue','','Body'].join(newline);
+      selection=text;
+      assert.equal(read(...args).raw,text);
+      assert.equal(inspect(text).raw,text);
+      for(const invalid of [text.replace('value',' '),text.replace('sender@example.invalid',''),
+        text.replace('Body',' '),text.replace('Body','a\0b'),text.replace('From:','bad start')]){
+        selection=invalid;
+        assert.equal(read(...args).raw,undefined);
+        assert.throws(()=>inspect(invalid),/Complete original/);
+      }
+    }
+  }
 });

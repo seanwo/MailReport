@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {apiServices,primary,complaint} from '../extension/services.mjs';
 import {sendBatch} from '../extension/delivery.mjs';
 import {createRow,findDuplicate,plan} from '../extension/queue.mjs';
 import {setupStorage} from './helpers/storage-mock.mjs';
@@ -14,7 +15,7 @@ test('a confirmed batch validates and delivers without a document or Settings co
     if(url.endsWith('/lookup/threats-types'))return Response.json([{type:'email',code:'spam'}]);
     return Response.json({id:'synthetic-receipt'});
   });
-  const result=await sendBatch(plan([row],false),{
+  const result=await sendBatch(plan([row]),{
     start(){calls.push('start')}
   });
   assert.deepEqual(result,{issues:[]});
@@ -48,16 +49,116 @@ test('a queue entry preserves the original and retries only the failed service w
     if(calls.length===2)return Response.json({},{status:400});
     return Response.json({success:true,results:{duplicate:false,report_id:'receipt',hash:'hash'}});
   });
-  await sendBatch(plan([row],true));
+  await sendBatch(plan([row],{org:{ready:true}}));
   assert.equal(row.reports.haus,'submitted');
   assert.equal(row.reports.org,'failed');
   assert.equal(row.reports.results.org.outcome,'rejected');
   const duplicate=findDuplicate([row],raw.replaceAll('\r\n','\n'),'paste');
   assert.equal(duplicate,row);
   duplicate.inputs.add('paste');
-  await sendBatch(plan([row],true));
+  await sendBatch(plan([row],{org:{ready:true}}));
   assert.equal(row.reports.org,'submitted');
   assert.equal(row.reports.inFlight,null);
   assert.deepEqual(calls,[['primary',raw],['secondary',raw],['secondary',raw]]);
   assert.deepEqual(structuredClone(row),row);
+});
+
+const example='From: sender@example.invalid\nDate: 1 Jan 2026\n\nSynthetic message for testing the confirmed service list.';
+
+// Substitute only the bundled API list in this isolated test process. Storage IDs stay fixed.
+function useServices(t,...services){
+  const saved=apiServices.splice(0,apiServices.length,...services);
+  t.after(()=>apiServices.splice(0,apiServices.length,...saved));
+}
+
+test('a primary-only registry plans and delivers without optional or manual controls',async t=>{
+  const {session}=setupStorage();
+  session.apiKey='primary-only';
+  const calls=[];
+  useServices(t,{...primary,slot:'required',prepare:key=>({send:raw=>{
+    calls.push([key,raw]);
+    return {outcome:'submitted'};
+  }})});
+  const row=createRow(example,'file');
+  const batch=plan([row]);
+  assert.deepEqual(row.reports,{required:'pending',inFlight:null,results:{}});
+  assert.deepEqual(Object.keys(batch.calls),['required']);
+  assert.deepEqual(await sendBatch(batch),{issues:[]});
+  assert.deepEqual(calls,[['primary-only',example]]);
+  assert.equal(plan([row]).counts.submitted,1);
+});
+
+test('renamed service slots preserve dependencies, credential isolation, and independent retries',async t=>{
+  const {session}=setupStorage();
+  session.apiKey='first-key';
+  session.spamorgApiKey='second-key';
+  chrome.permissions={contains:async access=>access===complaint.access};
+  const calls=[];
+  function prepare(key){
+    return {send:raw=>{
+      calls.push([key,raw]);
+      if(calls.length===1)return {outcome:'rejected'};
+      if(calls.length===3)throw Error('private');
+      return {outcome:'submitted'};
+    }};
+  }
+  const first={...primary,slot:'first',prepare};
+  const second={...complaint,slot:'second',requires:first,prepare,name:'Example',dashboardTitle:'History'};
+  useServices(t,first,second);
+  const row=createRow(example,'paste');
+  row.reports.second='pending';
+  const availability={second:{ready:true}};
+  await sendBatch(plan([row],availability));
+  assert.equal(row.reports.first,'failed');
+  assert.equal(row.reports.second,'pending');
+  assert.deepEqual(calls,[['first-key',example]]);
+  const {issues}=await sendBatch(plan([row],availability));
+  assert.equal(issues[0].text,'Example · Delivery uncertain. Check Example History before retrying.');
+  assert.equal(row.reports.second,'failed');
+  assert.equal(plan([row]).summary.paused,1);
+  const retry=plan([row],availability);
+  assert.equal(retry.calls.first.fresh,0);
+  assert.equal(retry.calls.second.retry,1);
+  delete session.apiKey;
+  assert.deepEqual(await sendBatch(retry),{blocked:first,reason:'key'});
+  session.apiKey='first-key';
+  await sendBatch(plan([row],availability));
+  assert.deepEqual(calls.map(([key])=>key),['first-key','first-key','second-key','second-key']);
+  assert.equal(plan([row]).counts.submitted,1);
+});
+
+test('a choice added after planning cannot join the confirmed destinations',async t=>{
+  const {session}=setupStorage();
+  session.apiKey='synthetic';
+  const row=createRow(example,'paste');
+  const batch=plan([row],{org:{ready:true}});
+  row.reports.org='pending';
+  const calls=[];
+  t.mock.method(global,'fetch',async url=>{
+    calls.push(url);
+    return url.endsWith('/lookup/threats-types')?Response.json([{type:'email',code:'spam'}]):Response.json({id:'receipt'});
+  });
+  assert.deepEqual(await sendBatch(batch),{issues:[]});
+  assert.deepEqual(calls,[
+    'https://submit.spamhaus.org/portal/api/v1/lookup/threats-types',
+    'https://submit.spamhaus.org/portal/api/v1/submissions/add/email'
+  ]);
+  assert.equal(row.reports.org,'pending');
+});
+
+test('repeat comparisons reuse normalized originals only while their rows are queued',t=>{
+  const row=createRow(example,'file');
+  const variant=example.replaceAll('\n','\r\n');
+  const replace=String.prototype.replace;
+  let normalizations=0;
+  t.mock.method(String.prototype,'replace',function(...args){
+    if(this===example)normalizations++;
+    return replace.apply(this,args);
+  });
+  assert.equal(findDuplicate([row],variant,'paste'),row);
+  const first=normalizations;
+  assert.ok(first>0);
+  assert.equal(findDuplicate([row],variant,'paste'),row);
+  assert.equal(normalizations,first);
+  assert.equal(findDuplicate([],variant,'paste'),undefined);
 });
