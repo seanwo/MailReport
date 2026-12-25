@@ -94,8 +94,21 @@ async function launch(state=profile(),installed=manifest,hash=''){
   ctx.orgChecks=[];
   ctx.orgAnswers=[];
   ctx.permissions=[];
+  const grants=state.grants??=new Set();
   chrome.permissions={
-    request:async access=>{ctx.permissions.push(access);return !access.origins.includes(ctx.deniedOrigin)},
+    onAdded:{addListener:fn=>{ctx.onAdded=fn}},
+    onRemoved:{addListener:fn=>{ctx.onRemoved=fn}},
+    getAll:async()=>({origins:[...grants]}),
+    remove:async access=>{
+      for(const origin of access.origins)grants.delete(origin);
+      return true;
+    },
+    request:async access=>{
+      ctx.permissions.push(access);
+      if(access.origins.includes(ctx.deniedOrigin))return false;
+      for(const origin of access.origins)grants.add(origin);
+      return true;
+    },
     contains:async access=>!access.origins.includes(ctx.deniedOrigin)
   };
   global.fetch=async(url,opts)=>{

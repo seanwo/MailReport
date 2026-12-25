@@ -35,10 +35,16 @@
   <button id="done" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>Done</button>
 </header>
 <section id="settings" aria-label="Settings" hidden>
+  <section class="panel" id="webmailAccess" aria-labelledby="accessTitle">
+    <h3 id="accessTitle">Webmail access<span> · Optional</span></h3>
+    <small>Allow ongoing access to use Capture without clicking the toolbar icon.</small>
+    <div id="accessChoices"></div>
+    <small id="accessStatus" class="error" role="status"></small>
+  </section>
   <div class="panel" id="keyPanels"></div>
-  <small class="reminders">
+  <small class="tip reminders">
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v3"/></svg>
-    <span>Only remember keys on a trusted computer. Storage changes for existing keys and terms preferences take effect immediately.</span>
+    <span><b>Tip</b> — Only remember keys on a trusted computer. Storage changes for existing keys and terms preferences take effect immediately.</span>
   </small>
 </section>
 <section id="help" aria-labelledby="helpTitle" hidden>
@@ -46,33 +52,49 @@
   <details>
     <summary><svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg><span id="gmailName"></span></summary>
     <ol>
-      <li><b>Capture</b> — Open the email and select <b>⋮ → Show original</b>. Leave the new tab open and click the SpamBeacon toolbar icon. If SpamBeacon already has access to the tab, you can also use <b>Capture</b>.</li>
+      <li><b>Capture</b> — Open the email and select <b>⋮ → Show original</b>. Keep the new tab active and click <b>Capture</b> or the SpamBeacon toolbar icon.</li>
       <li><b>Paste source</b> — From the original message view, select <b>Copy to clipboard</b>, then click <b>Paste source</b> in SpamBeacon and paste into the box.</li>
       <li><b>Import .eml</b> — Open the email and select <b>⋮ → Download message</b>. Select <b>Import .eml</b> or drag the saved file into SpamBeacon.</li>
     </ol>
   </details>
   <details>
+    <summary><svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg><span id="icloudName"></span></summary>
+    <ol>
+      <li class="unsupported"><b>Capture</b> — Unsupported. iCloud Mail doesn’t display the complete original message source for SpamBeacon to capture.</li>
+      <li class="unsupported"><b>Paste source</b> — Unsupported directly from iCloud Mail. <b>Show All Headers</b> leaves out the original message body.</li>
+      <li><b>Import .eml</b> — Open the email and select <b>⋯ → Download Message</b>. Select <b>Import .eml</b> in SpamBeacon or drag the saved file into the review window.</li>
+    </ol>
+  </details>
+  <details>
     <summary><svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg><span id="outlookName"></span></summary>
     <ol>
-      <li><b>Capture</b> — Open the email and select <b>⋯ → View → View message source</b>. Leave the source visible and click the SpamBeacon toolbar icon. If SpamBeacon already has access to the tab, you can also use <b>Capture</b>.</li>
+      <li><b>Capture</b> — Open the email and select <b>⋯ → View → View message source</b>. Leave the source visible and click <b>Capture</b> or the SpamBeacon toolbar icon.</li>
       <li><b>Paste source</b> — Select and copy the entire message source, then click <b>Paste source</b> in SpamBeacon and paste into the box.</li>
       <li><b>Import .eml</b> — Right-click the email and select <b>Download</b>. Select <b>Import .eml</b> or drag the saved file into SpamBeacon.</li>
     </ol>
   </details>
   <details>
+    <summary><svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg><span id="yahooName"></span></summary>
+    <ol>
+      <li><b>Capture</b> — Open the email and select <b>⋯ → View raw message</b>. Leave the raw message visible and click <b>Capture</b> or the SpamBeacon toolbar icon.</li>
+      <li><b>Paste source</b> — Select and copy the entire raw message, then click <b>Paste source</b> in SpamBeacon and paste it into the box.</li>
+      <li class="unsupported"><b>Import .eml</b> — Unsupported. Yahoo Mail doesn’t offer a direct .eml download for individual messages.</li>
+    </ol>
+  </details>
+  <details>
     <summary><svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg><span id="protonName"></span></summary>
     <ol>
-      <li><b>Capture</b> — Unsupported. Proton Mail doesn’t display the complete original message source for SpamBeacon to capture.</li>
-      <li><b>Paste source</b> — Unsupported directly from Proton Mail. <b>View headers</b> leaves out the message body, which SpamBeacon requires.</li>
+      <li class="unsupported"><b>Capture</b> — Unsupported. Proton Mail doesn’t display the complete original message source for SpamBeacon to capture.</li>
+      <li class="unsupported"><b>Paste source</b> — Unsupported directly from Proton Mail. <b>View headers</b> leaves out the message body, which SpamBeacon requires.</li>
       <li><b>Import .eml</b> — Open the email and choose <b>⋯ → Export</b> under the sender’s details. Select <b>Import .eml</b> in SpamBeacon or drag the exported file into the review window.</li>
     </ol>
   </details>
-  <p class="tip"><b>Tip</b> — Leave SpamBeacon open and repeat your preferred method to add multiple messages before submitting.</p>
+  <p class="tip"><b>Tip</b> — The toolbar icon gives temporary access. For ongoing access, choose your provider when Capture asks or use Settings → Webmail access.</p>
 </section>
 <main id="review">
   <div class="tools">
     <div class="tool" id="captureGroup">
-      <button id="capture">
+      <button id="capture" aria-haspopup="dialog" aria-controls="infoPanel" aria-expanded="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/><rect x="6" y="8" width="12" height="8" rx="1.5"/><path d="m7 9 5 4 5-4"/></svg>
         <span id="captureLabel" role="status">Capture</span>
       </button>
@@ -107,8 +129,11 @@
     <small>Maximum size: <span id="fileLimit"></span> per message.</small>
   </section>
   <div class="noticeBar">
-    <svg aria-hidden="true"><use id="noticeIcon"/></svg>
-    <div id="notice" role="status"></div>
+    <svg aria-hidden="true"><use id="noticeIcon" href="#information"/></svg>
+    <div class="noticeText">
+      <div id="notice" role="status"></div>
+      <span>Add messages with Capture, Paste source, or Import .eml.</span>
+    </div>
     <button id="dismissNotice" class="dismiss" aria-label="Dismiss notification" hidden><svg aria-hidden="true"><use href="#statusClose"/></svg></button>
   </div>
   <button class="link" id="dismissImport" hidden>Dismiss import summary</button>
@@ -124,7 +149,6 @@
   <div id="list" aria-label="Queued messages" role="region" tabindex="0"></div>
   <div id="empty">
     <strong>Add your first message</strong>
-    <p>Use <b>Capture</b> on supported webmail pages, <b>Paste source</b> from your clipboard, or <b>Import .eml</b> from your device.</p>
     <p><em>Tip: Paste directly with ⌘V / Ctrl+V or drag .eml files anywhere into this window.</em></p>
     <button id="emptyGuide" class="link">View webmail instructions</button>
   </div>
@@ -140,9 +164,15 @@
 </main>
 <aside id="infoPanel" role="dialog" aria-label="SpamBeacon information" hidden>
   <button class="link" id="dismissInfo" aria-label="Close information">×</button>
+  <div id="accessTip" hidden>
+    <h3>Enable webmail access</h3>
+    <p>Choose the provider in your active tab to allow ongoing access and capture the original. You can revoke access in Settings.</p>
+    <div id="accessButtons"></div>
+    <p class="tip"><b>Tip</b> — For temporary access, click the SpamBeacon toolbar icon in the source tab.</p>
+  </div>
   <div id="captureTip" hidden>
     <h3>Capture a message</h3>
-    <p>Open the original message source and click the SpamBeacon toolbar icon. If SpamBeacon already has access to the tab, you can also use <b>Capture</b> here.</p>
+    <p>With the original open, click the toolbar icon for temporary access. The <b>Capture</b> button requires ongoing access. Choose your provider when prompted or enable it in Settings.</p>
     <p>Repeat for each message you want to report. Duplicate messages already in the queue are skipped.</p>
   </div>
   <div id="pasteTip" hidden>
@@ -207,7 +237,7 @@
 </dialog>
 <dialog id="firstUse" aria-labelledby="firstUseTitle">
   <h2 id="firstUseTitle" tabindex="-1" autofocus>How SpamBeacon uses your data</h2>
-  <p>When you click the toolbar icon or <b>Capture</b>, SpamBeacon checks the active tab’s address and looks for visible or selected original message source on supported webmail pages. SpamBeacon keeps captured, pasted, and imported emails in memory for review until you remove them or close this window.</p>
+  <p>The toolbar icon grants temporary tab access. You can also allow ongoing access to individual webmail providers through Capture or Settings. It looks for visible or selected original message source in the active tab only when you click the toolbar icon or <b>Capture</b>. SpamBeacon keeps captured, pasted, and imported emails in memory for review until you remove them or close this window.</p>
   <p>After you confirm, SpamBeacon sends the complete email, including attachments, to Spamhaus and, if selected, Spam.org. Spam.org may share it with the sender and make the subject public.</p>
   <p><b>Prepare SpamCop</b> copies the complete email into SpamCop’s web form. SpamCop can read it immediately, before you submit the form.</p>
   <p>Each API key goes only to its service to check access and send reports. Keys stay in memory unless you choose to save them on this device.</p>

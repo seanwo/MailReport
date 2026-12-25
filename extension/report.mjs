@@ -31,7 +31,7 @@ const available=({slot,requires})=>controls[requires.slot].ready()&&controls[slo
 const messages=feedback($);
 const {notice}=messages;
 const progress=deliveryProgress($);
-const acquisition=acquisitionControls($,{add,messages,onImportChange:()=>refresh([])});
+const acquisition=acquisitionControls($,{ui,add,messages,onImportChange:()=>refresh([])});
 
 async function run(task){
   if(busy)return;

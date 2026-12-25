@@ -5,7 +5,12 @@ import test from './helpers/test.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import {profile,launch,source,ready,badge,subject,removeButton,counts,checkbox,original,addOrg,enableOrg,browser} from './helpers/window.mjs';
+import {manifest,profile,launch,source,ready,badge,subject,removeButton,counts,checkbox,original,addOrg,enableOrg,browser} from './helpers/window.mjs';
+
+function authorizedBrowser(ctx,tab){
+  for(const origin of manifest.optional_host_permissions)ctx.state.grants.add(origin);
+  return browser(ctx,tab);
+}
 
 test('capture failure never opens help and successful capture leaves explicit help choice intact',async()=>{
   const ctx=await ready(),{els}=ctx;
@@ -164,20 +169,20 @@ test('toolbar, Capture and injected source reader agree on supported webmail ori
     windows:{create:async win=>launches.push(win.url)}
   });
   const supported=['https://mail.google.com','https://outlook.live.com',
-    'https://outlook.office.com','https://outlook.office365.com'];
+    'https://outlook.office.com','https://outlook.office365.com','https://mail.yahoo.com'];
   const raw=source('Example');
-  const beforeCapture=browser(ctx,{id:23,url:'https://outlook.live.com/mail/0/'});
+  const beforeCapture=authorizedBrowser(ctx,{id:23,url:'https://outlook.live.com/mail/0/'});
   ctx.els.keyToggle.click();
   ctx.els.done.click();
   assert.deepEqual(beforeCapture,[]);
   document.getSelection=()=>raw;
-  for(const origin of [...supported,'http://mail.google.com','https://outlook.live.com.invalid','https://mail.proton.me','https://example.invalid']){
+  for(const origin of [...supported,'http://mail.yahoo.com','https://mail.yahoo.com.invalid','http://mail.google.com','https://outlook.live.com.invalid','https://mail.proton.me','https://www.icloud.com','https://icloud.com','https://example.invalid']){
     const allowed=supported.includes(origin);
     const tab={id:23,url:origin+'/'};
     click(tab);
     await new Promise(resolve=>setImmediate(resolve));
     assert.equal(launches.pop(),'report.html#23',origin);
-    const calls=browser(ctx,tab);
+    const calls=authorizedBrowser(ctx,tab);
     ctx.listener({capture:23},{id:chrome.runtime.id});
     await new Promise(resolve=>setImmediate(resolve));
     assert.deepEqual(calls,allowed?[23]:[],origin);
@@ -215,7 +220,7 @@ test('overlapping toolbar captures keep both originals and stay busy until both 
 
 test('Capture uses the active tab of the last normal window and ignores rapid clicks',async()=>{
   const ctx=await ready(),{els}=ctx;
-  const calls=browser(ctx,{id:23,url:'https://mail.google.com/mail/u/0/?view=om'});
+  const calls=authorizedBrowser(ctx,{id:23,url:'https://mail.google.com/mail/u/0/?view=om'});
   const started=els.capture.click();
   assert.equal(els.capture.disabled,true);
   assert.equal(els.captureLabel.textContent,'Detecting…');
@@ -244,10 +249,10 @@ test('Capture uses the active tab of the last normal window and ignores rapid cl
   assert.deepEqual(ctx.posts,[original('From browser')]);
 });
 
-for(const url of ['https://mail.google.com/mail/u/0/?view=om','https://outlook.live.com/mail/0/']){
+for(const url of ['https://mail.google.com/mail/u/0/?view=om','https://outlook.live.com/mail/0/','https://mail.yahoo.com/']){
   test('successive Capture clicks read the current message and active tab on '+new URL(url).hostname,async()=>{
     const ctx=await ready(),{els}=ctx;
-    browser(ctx,{id:23,url});
+    authorizedBrowser(ctx,{id:23,url});
     const calls=[];
     let raw;
     chrome.scripting.executeScript=async({target})=>{
@@ -295,7 +300,7 @@ test('toolbar opens quietly without a source and leaves existing feedback intact
 test('Capture hints last three seconds and single source errors last five',async t=>{
   const ctx=await ready(),{els}=ctx;
   t.mock.timers.enable({apis:['setTimeout']});
-  browser(ctx,{id:23,url:'https://outlook.live.com/'});
+  authorizedBrowser(ctx,{id:23,url:'https://outlook.live.com/'});
   chrome.scripting.executeScript=async()=>[{result:{}}];
   await els.capture.click();
   assert.equal(els.notice.className,'hint');
@@ -331,8 +336,11 @@ test('masked, unsupported and discarded tabs replace stale notices without readi
     assert.deepEqual(calls,[]);
     assert.equal(els.capture.disabled,false);
     assert.equal(els.captureLabel.textContent,'Capture');
-    assert.match(els.notice.textContent,/No source found.*toolbar icon/);
-    assert.equal(els.notice.className,'hint');
+    if(tab&&!tab.url)assert.equal(els.accessTip.hidden,false);
+    else{
+      assert.match(els.notice.textContent,/No source found.*site access/);
+      assert.equal(els.notice.className,'hint');
+    }
     counts(els,0,0,0,0);
     assert.deepEqual(ctx.permissions,[]);
     ctx.listener({capture:23},{id:chrome.runtime.id});
@@ -346,7 +354,7 @@ test('masked, unsupported and discarded tabs replace stale notices without readi
 
 test('capture errors stay local, re-enable the button and never display browser internals',async()=>{
   const ctx=await ready(),{els}=ctx;
-  browser(ctx,{id:12,url:'https://mail.google.com/'});
+  authorizedBrowser(ctx,{id:12,url:'https://mail.google.com/'});
   chrome.scripting.executeScript=async()=>{throw Error('sensitive browser details')};
   await els.capture.click();
   assert.equal(els.captureLabel.textContent,'Capture');
@@ -366,7 +374,7 @@ test('Paste source then Capture recognizes different line endings and keeps the 
   const pasted=original('From browser').replaceAll('\r\n','\n')+'\n';
   ctx.paste(pasted);
   const card=els.list.children[0];
-  browser(ctx,{id:23,url:'https://mail.google.com/mail/u/0/?view=om'});
+  authorizedBrowser(ctx,{id:23,url:'https://mail.google.com/mail/u/0/?view=om'});
   await els.capture.click();
   counts(els,1,1,0,0);
   assert.equal(els.captureLabel.textContent,'Capture');
@@ -540,6 +548,8 @@ test('dismissing a timed error keeps paste ready and leaves the next banner on i
   els.dismissNotice.focus();
   els.dismissNotice.click();
   assert.equal(els.notice.textContent,'');
+  assert.equal(els.notice.className,'');
+  assert.equal(els.noticeIcon.attributes.href,'#information');
   assert.equal(els.dismissNotice.hidden,true);
   assert.equal(document.activeElement,els.paste);
   ctx.add('Retry');
@@ -738,6 +748,7 @@ test('file picker and drag indicators stay local to Review',async t=>{
 
 test('webmail headings and file size guidance match the supported providers and byte limit',async()=>{
   const {els}=await ready();
+  assert.equal(els.yahooName.textContent,'Yahoo Mail');
   assert.equal(els.protonName.textContent,'Proton Mail');
   assert.equal(els.gmailName.textContent,'Gmail');
   assert.equal(els.outlookName.textContent,'Outlook.com (Hotmail)');
@@ -748,7 +759,7 @@ test('webmail headings and file size guidance match the supported providers and 
 test('isolated capture rechecks the exact tab origin and limit before reading a selection',async()=>{
   const ctx=await ready();
   const origin='https://outlook.live.com';
-  browser(ctx,{id:23,url:origin+'/mail/0/'});
+  authorizedBrowser(ctx,{id:23,url:origin+'/mail/0/'});
   let script;
   chrome.scripting.executeScript=async options=>{script=options;return [{result:{}}]};
   await ctx.els.capture.click();
@@ -798,7 +809,7 @@ test('MIME header spacing matches without merging quoted filenames or payloads',
 test('isolated Capture and queue validation agree on complete originals',async()=>{
   const ctx=await ready();
   const origin='https://mail.google.com';
-  browser(ctx,{id:23,url:origin+'/'});
+  authorizedBrowser(ctx,{id:23,url:origin+'/'});
   let script;
   chrome.scripting.executeScript=async options=>{script=options;return [{result:{}}]};
   await ctx.els.capture.click();
@@ -820,4 +831,133 @@ test('isolated Capture and queue validation agree on complete originals',async()
       }
     }
   }
+});
+
+test('Yahoo raw source works from toolbar and Capture, and matches a pasted copy in either order',async()=>{
+  const origin='https://mail.yahoo.com';
+  for(const pasteFirst of [false,true]){
+    const ctx=await ready();
+    const raw=original('Yahoo example');
+    authorizedBrowser(ctx,{id:45,url:origin+'/raw'});
+    const body={getClientRects:()=>[1],textContent:raw};
+    const document={contentType:'text/plain',body};
+    chrome.scripting.executeScript=async({target,func,args})=>{
+      assert.equal(target.tabId,45);
+      const reader=vm.runInNewContext('('+func.toString()+')',{location:{origin},document,TextEncoder});
+      return [{result:reader(...args)}];
+    };
+    const paste=()=>ctx.paste(raw.replace(/\r\n/g,'\n'));
+    if(pasteFirst)paste();
+    ctx.listener({capture:45},{id:chrome.runtime.id});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(ctx.els.notice.textContent,pasteFirst?'Already added.':'Message added.');
+    if(!pasteFirst)paste();
+    await ctx.els.capture.click();
+    assert.equal(ctx.els.notice.textContent,'Already added.');
+    counts(ctx.els,1,1,0,0);
+    assert.deepEqual(ctx.posts,[]);
+  }
+});
+
+test('provider approval resumes Capture once on the same tab and uses the grant on later tabs',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  const tab={id:28};
+  const calls=browser(ctx,tab);
+  await els.capture.click();
+  assert.deepEqual(els.accessButtons.children.map(b=>b.textContent),['Gmail','Outlook.com (Hotmail)','Yahoo Mail']);
+  assert.equal(els.accessTip.hidden,false);
+  assert.deepEqual(ctx.permissions,[]);
+  assert.deepEqual(calls,[]);
+  const request=chrome.permissions.request;
+  chrome.permissions.request=access=>{
+    tab.url='https://mail.yahoo.com/raw';
+    return request(access);
+  };
+  await els.accessButtons.children[2].click();
+  assert.equal(els.infoPanel.hidden,true);
+  assert.equal(els.yahooAccess.checked,true);
+  assert.deepEqual(ctx.permissions,[{origins:['https://mail.yahoo.com/*']}]);
+  assert.deepEqual(calls,[28]);
+  tab.id=29;
+  await els.capture.click();
+  assert.deepEqual(calls,[28,29]);
+  assert.equal(ctx.permissions.length,1);
+  counts(els,1,1,0,0);
+  assert.deepEqual(ctx.posts,[]);
+});
+
+test('permission denial, errors, changed tab, or wrong provider never read a page',async()=>{
+  for(const mode of ['deny','error','changed','wrong']){
+    const ctx=await ready(),{els}=ctx;
+    const tab={id:19};
+    const calls=browser(ctx,tab);
+    await els.capture.click();
+    chrome.permissions.request=async()=>{
+      if(mode==='error')throw Error('sensitive details');
+      if(mode==='deny')return false;
+      if(mode==='changed')tab.id++;
+      tab.url=mode==='wrong'?'https://mail.yahoo.com/':'https://mail.google.com/';
+      return true;
+    };
+    await els.accessButtons.children[0].click();
+    assert.deepEqual(calls,[]);
+    assert.equal(els.infoPanel.hidden,true);
+    assert.match(els.notice.textContent,/Access not granted|Could not change access|selected provider/);
+    assert.doesNotMatch(els.notice.textContent,/sensitive/);
+    assert.deepEqual(ctx.posts,[]);
+  }
+});
+
+test('toolbar never opens the provider chooser and Escape dismisses it without a request',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  const tab={id:19};
+  const calls=browser(ctx,tab);
+  ctx.listener({capture:19},{id:chrome.runtime.id});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(els.infoPanel.hidden,true);
+  await els.capture.click();
+  document.onkeydown({key:'Escape'});
+  assert.equal(document.activeElement,els.capture);
+  assert.equal(els.infoPanel.hidden,true);
+  await els.capture.click();
+  assert.equal(els.accessTip.hidden,false);
+  tab.url='https://mail.google.com/mail/?view=om';
+  ctx.listener({capture:19},{id:chrome.runtime.id});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(calls,[19]);
+  assert.equal(els.infoPanel.hidden,true);
+  assert.deepEqual(ctx.permissions,[]);
+  assert.equal(els.gmailAccess.checked,false);
+});
+
+test('Capture requires ongoing access even on the same tab after a toolbar capture',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  const calls=browser(ctx,{id:23,url:'https://mail.google.com/mail/?view=om'});
+  ctx.listener({capture:23},{id:chrome.runtime.id});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(calls,[23]);
+  await els.capture.click();
+  assert.equal(els.accessTip.hidden,false);
+  assert.deepEqual(calls,[23]);
+  assert.deepEqual(ctx.permissions,[]);
+  await els.accessButtons.children[0].click();
+  assert.deepEqual(calls,[23,23]);
+  assert.equal(els.notice.textContent,'Already added.');
+  els.gmailAccess.checked=false;
+  await els.gmailAccess.onchange();
+  await els.capture.click();
+  assert.equal(els.accessTip.hidden,false);
+  assert.deepEqual(calls,[23,23]);
+  counts(els,1,1,0,0);
+});
+
+test('a partial Outlook grant or another provider grant cannot authorize Capture',async()=>{
+  const ctx=await ready(),{els}=ctx;
+  ctx.state.grants.add('https://outlook.live.com/*');
+  ctx.state.grants.add('https://mail.yahoo.com/*');
+  const calls=browser(ctx,{id:42,url:'https://outlook.live.com/mail/'});
+  await els.capture.click();
+  assert.equal(els.accessTip.hidden,false);
+  assert.deepEqual(calls,[]);
+  assert.deepEqual(ctx.permissions,[]);
 });

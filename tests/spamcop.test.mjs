@@ -226,13 +226,14 @@ test('SpamCop isolates opening, probing and focus errors without refilling a pre
   assert.deepEqual(b.calls.map(call=>call.args),[undefined,[original,50000]]);
 });
 
-test('only reporting hosts are required, restricted SpamCop access blocks opening until restored',async()=>{
+test('only reporting hosts are required and webmail is optional, restricted SpamCop access blocks opening until restored',async()=>{
   const b=browser(),c=b.card();
   const manifest=JSON.parse(fs.readFileSync(new URL('../extension/manifest.json',import.meta.url)));
   assert.deepEqual(manifest.permissions,['activeTab','scripting','storage']);
   assert.deepEqual(manifest.host_permissions,['https://submit.spamhaus.org/*','https://api.spam.org/*',
     home+'*','https://members.spamcop.net/*']);
-  assert.equal(manifest.optional_host_permissions,undefined);
+  assert.deepEqual(manifest.optional_host_permissions,['https://mail.google.com/*','https://outlook.live.com/*',
+    'https://outlook.office.com/*','https://outlook.office365.com/*','https://mail.yahoo.com/*']);
   assert.equal(manifest.optional_permissions,undefined);
   assert.equal(b.accessChecks.length,0);
   const contains=b.api.permissions.contains;

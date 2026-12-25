@@ -1,6 +1,6 @@
 # SpamBeacon Privacy Policy
 
-*Last updated December 23, 2026*
+*Last updated December 25, 2026*
 
 SpamBeacon helps you review and report unwanted email. It runs locally in your browser. The extension does not send your emails or API keys to the developer. It contains no advertising, analytics, or tracking and does not sell user data.
 
@@ -8,7 +8,11 @@ SpamBeacon helps you review and report unwanted email. It runs locally in your b
 
 SpamBeacon processes the original emails you capture, paste, or import so you can review them, identify duplicates, and report spam. Each original includes the headers, addresses, subject, message body, and any attachments.
 
-When you click the toolbar icon or **Capture**, SpamBeacon checks the active tab’s address and looks for visible or selected original message source on supported webmail pages. It does not monitor your inbox in the background, request your mailbox password, or modify your messages.
+Clicking the toolbar icon gives SpamBeacon temporary access to the active tab. Ongoing webmail access is optional and off by default on a fresh install. The **Capture** button requires ongoing access for the selected provider. You can enable it when using **Capture** or manage it in **Settings → Webmail access**. Uncheck a provider to revoke ongoing access. Paste and import require no webmail access.
+
+An ongoing grant allows the extension to read and change site data across the selected provider’s sites, including your inbox. Gmail covers `mail.google.com`. Outlook covers `outlook.live.com`, `outlook.office.com`, and `outlook.office365.com` together. Yahoo Mail covers `mail.yahoo.com`.
+
+SpamBeacon checks the active tab for visible or selected original message source only when you click the toolbar icon or **Capture**. If you approve access during Capture, it checks that the same tab is still active and matches the selected provider before reading the source. It does not monitor your inbox in the background, request your mailbox password, or modify your messages.
 
 ## Data sharing
 

@@ -1,5 +1,6 @@
 import {capturePatterns,sizeLimitError} from './core.mjs';
 import {messageMaxBytes} from './limits.mjs';
+import {webmailAccess} from './webmail-access.mjs';
 import {visibleSource,webmailTarget} from './webmail.mjs';
 
 async function sourceTab(tabId){
@@ -11,7 +12,9 @@ async function sourceTab(tabId){
   return tab;
 }
 
-export function captureControls($,acquire,{acquisitionError:showError,acquisitionHint:showHint}){
+export function captureControls($,acquire,messages,ui){
+  const {acquisitionError:showError,acquisitionHint:showHint}=messages;
+  const {chooseProvider,hasProvider}=webmailAccess($,ui,messages,capture);
   const button=$('capture'),label=$('captureLabel'),group=$('captureGroup');
   let active=0;
   function detecting(){
@@ -19,22 +22,31 @@ export function captureControls($,acquire,{acquisitionError:showError,acquisitio
     group.className=active?'tool detecting':'tool';
     label.textContent=active?'Detecting…':'Capture';
   }
-  async function capture(tabId){
+  async function capture(tabId,retry){
+    if(tabId!=null&&!$('accessTip').hidden)ui.closeInfo(true);
     active++;
     detecting();
     try{
-      // Toolbar gestures already grant activeTab for this particular tab.
       const tab=await sourceTab(tabId);
       const target=tab?.url&&!tab.discarded&&webmailTarget(new URL(tab.url).origin);
-      if(!Number.isInteger(tab?.id)||tab.id<0||!target){
+      if(retry&&(tab?.id!==retry.tabId||target?.id!==retry.provider)){
+        showHint('Open the original in the selected provider and click Capture again.');
+        return;
+      }
+      const usable=Number.isInteger(tab?.id)&&tab.id>=0&&!tab.discarded;
+      if(tabId==null&&usable&&(!tab.url||(target&&!await hasProvider(target.id)))){
+        if(!$('review').hidden)chooseProvider(tab.id);
+        return;
+      }
+      if(!usable||!target){
         if(tabId!=null)return;
-        showHint('No source found. Open the original in webmail and click the SpamBeacon toolbar icon.');
+        showHint('No source found. Open the original in a supported tab and check SpamBeacon’s site access.');
         return;
       }
       const result=(await chrome.scripting.executeScript({target:{tabId:tab.id},func:visibleSource,args:[target,messageMaxBytes,capturePatterns]}))[0]?.result;
       if(result?.large)showError(sizeLimitError);
       else if(result?.incomplete)showError('Incomplete selection. Select the complete original message source or clear the selection and try again.');
-      else if(result?.headersOnly)showError('Only headers detected. Import the original .eml file to include the message body.');
+      else if(result?.headersOnly)showError('Only headers detected. Open the complete original, including the message body.');
       else if(result?.raw)acquire(result.raw);
       // The toolbar can also just open or focus the window.
       else if(tabId==null)showHint('No source found. Open the original message source in webmail and try again.');

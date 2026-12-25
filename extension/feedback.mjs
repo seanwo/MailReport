@@ -78,8 +78,7 @@ export function feedback($){
   function displayNotice(message,tone,duration){
     $('dismissImport').hidden=true;
     const icon=tone==='ok'?'statusCheck':tone==='hint'||tone==='duplicate'?'information':'statusAlert';
-    if(message)$('noticeIcon').setAttribute('href','#'+icon);
-    else $('noticeIcon').removeAttribute('href');
+    $('noticeIcon').setAttribute('href',message?'#'+icon:'#information');
     $('notice').className = tone;
     $('notice').textContent = message;
     dismiss(duration,()=>displayNotice('',''));

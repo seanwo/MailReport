@@ -62,30 +62,47 @@ Each message must include the complete original headers and body and be no large
 
 | Method | Compatibility |
 | --- | --- |
-| **Capture** | Gmail and Outlook.com (Hotmail) |
+| **Capture** | Gmail, Outlook.com (Hotmail), and Yahoo Mail |
 | **Paste source** | Any email provider or app that lets you copy the complete original message source |
-| **Import .eml** | Any email provider or app that exports the complete original as a UTF-8 .eml file |
+| **Import .eml** | Gmail, iCloud Mail, Outlook.com (Hotmail), Proton Mail, and any other provider or app that exports the complete original as a UTF-8 .eml file |
 
 ### Capture from webmail
 
-Open the email and display the original message source.
+Capture is available for Gmail, Outlook.com (Hotmail), and Yahoo Mail. Open the email and display the original message source.
 
 - **Gmail** — Choose **⋮ → Show original** and stay on the new tab.
 - **Outlook.com (Hotmail)** — Choose **⋯ → View → View message source**.
+- **Yahoo Mail** — Choose **⋯ → View raw message**.
 
-Click the **SpamBeacon toolbar icon** for each original to grant temporary access and add it to the queue. If SpamBeacon already has access, you can also click **Capture** with the source tab active.
+Keep the source tab active and choose how to add the message to your queue.
 
-If **Capture** cannot find the message source, use **Paste source** or **Import .eml** instead.
+- **Temporary access** — Click the **SpamBeacon toolbar icon** in each source tab. No setup is needed.
+- **Ongoing access (optional)** — The **Capture** button requires ongoing access, even after a toolbar capture. If asked, choose the provider open in the active tab and approve access. SpamBeacon then captures the original. You can leave SpamBeacon open beside your browser and click **Capture** for each new source tab.
+
+In **Settings → Webmail access**, check a provider to allow ongoing access or uncheck it to revoke access. All three start unchecked on a fresh install. Changing Settings alone never captures a message.
+
+If **Capture** cannot find the message source, use **Paste source** or, if your provider offers a download, **Import .eml**.
 
 ### Paste source
 
-Copy the complete original message source, click **Paste source**, and paste it into the box. You can also press <kbd>⌘</kbd> + <kbd>V</kbd> or <kbd>Ctrl</kbd> + <kbd>V</kbd> directly in the review window.
+You can use **Paste source** with any email provider or app that lets you copy the complete original message source, including headers and body.
+
+Click **Paste source** and paste the source into the box, or press <kbd>⌘</kbd> + <kbd>V</kbd> or <kbd>Ctrl</kbd> + <kbd>V</kbd> directly in the review window.
 
 ### Import .eml
 
-Drag one or more UTF-8 .eml files anywhere into the review window, or click **Import .eml** → **Choose files**.
+You can use **Import .eml** with any email provider or app that lets you download the complete original email as a UTF-8 `.eml` file.
 
-In **Proton Mail**, open the message and choose **⋯ → Export** under the sender’s details. Use **Import .eml** to load the exported file. **View headers** leaves out the message body.
+- **Gmail** — Open the message and choose **⋮ → Download message**.
+- **iCloud Mail** — Open the message on iCloud.com and choose **⋯ → Download Message**.
+- **Outlook.com (Hotmail)** — Right-click the email and choose **Download**.
+- **Proton Mail** — Open the message and choose **⋯ → Export** under the sender’s details.
+
+Drag one or more `.eml` files into the review window, or click **Import .eml** → **Choose files**.
+
+**iCloud Mail and Proton Mail** require this method because their webmail source views show only the headers and omit the message body.
+
+**Yahoo Mail** doesn’t offer a direct `.eml` download. Use **Capture** or **Paste source** instead.
 
 For help with your webmail provider, click the information icon beside any of the three controls and choose **View webmail instructions**.
 
@@ -132,11 +149,16 @@ Read the [Privacy Policy](PRIVACY.md) for details about data access, storage, an
 
 ### Browser permissions
 
-SpamBeacon requests access to all four reporting sites at installation. Spam.org and SpamCop remain optional to use. SpamBeacon requests no ongoing access to webmail.
+SpamBeacon requires access to four reporting sites at installation. Spam.org and SpamCop remain optional to use.
+
+Ongoing webmail access is optional. If you enable it, the browser grants permission to read and change data across the selected provider’s listed sites, including your inbox. SpamBeacon looks for message source only when you click **Capture** or the toolbar icon. It never monitors or changes your mailbox. Paste and import work without webmail access.
 
 | Permission | Purpose |
 | --- | --- |
-| `activeTab` | Temporarily access the current tab when you click the extension icon. |
+| `activeTab` | Temporarily access the tab where you click the toolbar icon. |
+| `mail.google.com` | Optional Gmail capture access. |
+| `outlook.live.com`, `outlook.office.com`, and `outlook.office365.com` | Optional Outlook capture access (all three sites together). |
+| `mail.yahoo.com` | Optional Yahoo Mail capture access. |
 | `scripting` | Capture message source and prefill SpamCop forms. |
 | `storage` | Manage session keys and preferences. |
 | `submit.spamhaus.org` | Check API access and submit reports. |

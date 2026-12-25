@@ -4,7 +4,7 @@ import {readFile} from './core.mjs';
 import {captureControls} from './capture.mjs';
 
 // Every input uses the same queue insertion and duplicate check.
-export function acquisitionControls($,{add,messages,onImportChange}){
+export function acquisitionControls($,{ui,add,messages,onImportChange}){
   for(const provider of webmailProviders)$(provider.id+'Name').textContent=provider.name;
   $('fileLimit').textContent=messageSizeLabel;
   $('importLimit').textContent=messageSizeLabel;
@@ -26,7 +26,7 @@ export function acquisitionControls($,{add,messages,onImportChange}){
       return false;
     }
   }
-  const {capture}=captureControls($,raw=>acquire(raw,'capture'),messages);
+  const {capture}=captureControls($,raw=>acquire(raw,'capture'),messages,ui);
 
   function pastePanel(open){
     panel('pasteToggle','pastePanel',open);

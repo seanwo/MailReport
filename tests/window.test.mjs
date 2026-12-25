@@ -46,15 +46,37 @@ test('dashboard stays in the header and both guides follow the acquisition order
   ]);
   const help=html.split('id="help"')[1].split('</section>')[0];
   const instructions=help.match(/<details>[\s\S]*?<\/details>/g);
-  assert.equal(instructions.length,3);
+  assert.equal(instructions.length,5);
   for(const part of instructions){
-    const methods=[...part.matchAll(/<li><b>(.*?)<\/b>/g)].map(match=>match[1]);
+    const items=[...part.matchAll(/<li( class="unsupported")?><b>(.*?)<\/b> — (.*?)<\/li>/g)];
+    for(const [,style,,text] of items)assert.equal(!!style,text.startsWith('Unsupported'));
+    const methods=items.map(match=>match[2]);
     assert.deepEqual(methods,['Capture','Paste source','Import .eml']);
   }
+  const yahoo=instructions.find(part=>part.includes('yahooName'));
+  assert.match(yahoo,/View raw message.*Capture.*toolbar icon/);
+  assert.match(yahoo,/Paste source<\/b> — Select and copy the entire raw message/);
+  assert.match(yahoo,/Import \.eml<\/b> — Unsupported/);
   const proton=instructions.find(part=>part.includes('protonName'));
   assert.match(proton,/Capture<\/b> — Unsupported.*message source/);
   assert.match(proton,/Paste source<\/b> — Unsupported.*View headers.*message body/);
   assert.match(proton,/Import \.eml<\/b> — .*Export.*Import \.eml/);
+});
+
+test('iCloud Mail follows Gmail with import-only instructions and no webmail access controls',async()=>{
+  const {els}=await ready();
+  const help=html.split('id="help"')[1].split('</section>')[0];
+  const sections=help.match(/<details>[\s\S]*?<\/details>/g);
+  assert.deepEqual(sections.map(section=>section.match(/id="(\w+)Name"/)[1]),
+    ['gmail','icloud','outlook','yahoo','proton']);
+  const icloud=sections[1];
+  assert.equal(els.icloudName.textContent,'iCloud Mail');
+  assert.match(icloud,/icloudName/);
+  assert.match(icloud,/Capture<\/b> — Unsupported.*message source/);
+  assert.match(icloud,/Paste source<\/b> — Unsupported.*Show All Headers.*message body/);
+  assert.match(icloud,/Import \.eml<\/b> — .*Download Message.*Import \.eml.*drag/);
+  assert.equal(els.icloudAccess,undefined);
+  assert.ok(!els.accessButtons.children.some(button=>button.textContent==='iCloud Mail'));
 });
 
 test('empty queue offers Review Settings until the Spamhaus key and terms are ready',async()=>{
@@ -318,7 +340,7 @@ test('webmail instructions allow one open provider or none',async()=>{
   els.emptyGuide.click();
   const providers=els.help.querySelectorAll('details');
   const opened=()=>providers.filter(section=>section.open);
-  assert.equal(providers.length,3);
+  assert.equal(providers.length,5);
   assert.deepEqual(opened(),[]);
   for(const section of providers){
     section.open=true;

@@ -182,3 +182,36 @@ test('empty routing fields alone cannot qualify a message',()=>{
   assert.deepEqual(simulateSource({selection:valid}),{raw:valid});
  }
 });
+
+test('Yahoo raw documents respect visibility, selections, complete source, and UTF-8 size limits',()=>{
+ const origin='https://mail.yahoo.com';
+ const body={getClientRects:()=>[1],textContent:raw};
+ global.location={origin};
+ global.document={contentType:'text/plain',body};
+ const read=()=>visibleSource(webmailTarget(origin),messageMaxBytes,capturePatterns);
+ assert.equal(read().raw,raw);
+ document.getSelection=()=>'incomplete';
+ assert.deepEqual(read(),{incomplete:true});
+ document.getSelection=()=>'';
+ body.textContent=raw.split('\r\n\r\n')[0];
+ assert.deepEqual(read(),{headersOnly:true});
+ body.textContent=raw+'é'.repeat(75000);
+ assert.deepEqual(read(),{large:true});
+ body.textContent=raw;
+ body.getClientRects=()=>[];
+ assert.deepEqual(read(),{});
+});
+
+test('Yahoo HTML capture skips ordinary inbox content and reads standalone raw messages',()=>{
+ const origin='https://mail.yahoo.com';
+ global.location={origin};
+ const pre={getClientRects:()=>[1],textContent:raw};
+ global.document={contentType:'text/html',body:pre,querySelectorAll:selector=>{
+   assert.ok(!selector.split(',').includes('pre'));
+   return [];
+ }};
+ const read=()=>visibleSource(webmailTarget(origin),messageMaxBytes,capturePatterns);
+ assert.deepEqual(read(),{});
+ document.querySelectorAll=selector=>selector.includes('body > pre:only-child')?[pre]:[];
+ assert.equal(read().raw,raw);
+});

@@ -19,8 +19,9 @@ The [manifest](../extension/manifest.json) supplies the name and summary. The ot
 Review and report unwanted email to multiple spam and abuse reporting services from one convenient window. Queue several emails, inspect each original, and check which reports succeeded or need another try.
 
 Add messages
-• Capture — Open “Show original” in Gmail or “View message source” in Outlook.com (Hotmail), then click the SpamBeacon toolbar icon to grant temporary access to the active tab. After you accept the first-use privacy notice, SpamBeacon checks the tab’s address and looks for visible or selected message source on supported webmail pages.
-• Paste source or Import .eml — Use these options with any email provider or app that lets you copy the complete original message source or export it as a UTF-8 .eml file. In Proton Mail, choose More (⋯) → Export, then use Import .eml in SpamBeacon.
+• Capture — Available for Gmail, Outlook.com (Hotmail), and Yahoo Mail. Open the original message source and click the toolbar icon for temporary access. Enable optional ongoing webmail access to use the Capture button.
+• Paste source — Works with any email provider or app that lets you copy the complete original message source, including headers and body.
+• Import .eml — Works with Gmail, Outlook.com, iCloud Mail, Proton Mail, and any other provider or app that exports complete original emails as UTF-8 .eml files. This is the only supported method for iCloud Mail and Proton Mail. Yahoo Mail users can use Capture or Paste source.
 
 Supported reporting services
 • Spamhaus — Review the queued messages and confirm the batch to send them to Spamhaus. You’ll need a Spamhaus account and API key.
@@ -30,7 +31,9 @@ Supported reporting services
 Protect your privacy
 Reports include the complete original email, including headers and attachments. Skip sensitive mail. Each API key goes only to its service to check access and authenticate reports. Closing the window clears the local queue.
 
-SpamBeacon does not monitor or change your inbox. Reporting cannot guarantee that a sender will be blocked or that spam will stop.
+Ongoing webmail access is optional. You can allow it for individual providers through Capture or Settings → Webmail access. This grants permission to read and change data across the selected provider’s supported sites, including your inbox. Uncheck the provider in Settings to revoke access. After you accept the first-use privacy notice, SpamBeacon checks for message source only when you click Capture or the toolbar icon. It never monitors or changes your inbox.
+
+Reporting cannot guarantee that a sender will be blocked or that spam will stop.
 ```
 
 ## Privacy practices
@@ -48,13 +51,13 @@ SpamBeacon helps users review and report suspected spam. Users capture an origin
 #### activeTab
 
 ```text
-Clicking the toolbar icon grants temporary access to the selected tab. After the user accepts the privacy notice, SpamBeacon checks the tab’s address and looks for visible or selected original email source on supported webmail pages. The Capture button reuses existing access. This avoids permanent access to webmail or background inbox monitoring.
+Clicking the toolbar icon lets SpamBeacon check the active tab’s address and read visible or selected original message source on supported webmail sites. Users can capture mail without granting ongoing webmail access.
 ```
 
 #### scripting
 
 ```text
-SpamBeacon runs bundled code to read the original message source the user opens or selects in supported webmail. When the user chooses Prepare SpamCop, bundled code checks for a signed-in page and an empty reporting form, then fills it with the selected email. SpamCop can read the email immediately. The user reviews and submits the form on SpamCop.
+After the user accepts the privacy notice, clicking Capture or the toolbar icon runs a bundled script only when the active tab matches a supported webmail site and access is available. After a Capture permission request, SpamBeacon rechecks the tab and selected provider before reading. The script verifies the site and reads the visible or selected original message source for review. When the user chooses Prepare SpamCop, bundled code checks for a signed-in page and an empty reporting form, then fills it with the selected email. SpamCop can read the email immediately. The user reviews and submits the form on SpamCop.
 ```
 
 #### storage
@@ -66,13 +69,17 @@ SpamBeacon uses chrome.storage.session for API keys during the browser session a
 #### Host permissions
 
 ```text
-https://submit.spamhaus.org/* — Check the user’s Spamhaus API key, look up reporting categories, and send confirmed spam reports containing the complete original email.
+Optional webmail access lets Capture read new source tabs on request. Users grant access per provider in Capture or Settings and can revoke it in Settings.
 
-https://api.spam.org/* — Check the user’s Spam.org API key with an empty request and send the complete original email only for complaints the user selects and confirms.
+https://mail.google.com/* — Read Gmail’s Show original view.
+https://outlook.live.com/* — Read message source in Outlook.com (Hotmail).
+https://outlook.office.com/* and https://outlook.office365.com/* — Read message source on both Microsoft 365 Outlook sites.
+https://mail.yahoo.com/* — Read Yahoo Mail’s View raw message page.
 
-https://www.spamcop.net/* — When the user chooses Prepare SpamCop, check the sign-in state and fill a verified, empty reporting form with the original email. The user submits it manually.
-
-https://members.spamcop.net/* — Continue the same user-requested preparation when SpamCop directs the user to its members site. Verify the signed-in form before filling it and leave submission to the user.
+Required reporting hosts
+https://submit.spamhaus.org/* — Check the API key, look up categories, and send confirmed reports.
+https://api.spam.org/* — Check the API key with an empty request and send selected, confirmed complaints.
+https://www.spamcop.net/* and https://members.spamcop.net/* — On Prepare SpamCop, verify sign-in and fill an empty reporting form on either site with the original email. The user submits it manually.
 ```
 
 #### Remote code

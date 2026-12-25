@@ -1,8 +1,10 @@
 export const webmailProviders=[
   {id:'gmail',name:'Gmail',origins:['https://mail.google.com']},
+  {id:'icloud',name:'iCloud Mail',origins:[]}, // File import only.
   {id:'outlook',name:'Outlook.com (Hotmail)',origins:[
     'https://outlook.live.com','https://outlook.office.com','https://outlook.office365.com'
   ]},
+  {id:'yahoo',name:'Yahoo Mail',origins:['https://mail.yahoo.com']},
   {id:'proton',name:'Proton Mail',origins:[]} // File import only.
 ];
 
@@ -13,7 +15,7 @@ export function webmailTarget(origin){
 
 // chrome.scripting serializes this function. Recheck the approved origin before any page read.
 export function visibleSource(target,maxBytes,patterns){
-  const readers={gmail:gmailSource,outlook:outlookSource};
+  const readers={gmail:gmailSource,outlook:outlookSource,yahoo:yahooSource};
   if(!target||location.origin!==target.origin||!Object.hasOwn(readers,target.id)||
     !Number.isSafeInteger(maxBytes)||maxBytes<1||!patterns)return {};
   const rules=Object.fromEntries(
@@ -62,6 +64,11 @@ export function visibleSource(target,maxBytes,patterns){
   function gmailSource(){
     if(new URLSearchParams(location.search).get('view')==='om')
       return firstVisible('#raw_message_text,pre,textarea');
+  }
+  function yahooSource(){
+    // Limit automatic reads to a standalone raw document or a source dialog.
+    if(document.contentType==='text/plain')return read(document.body);
+    return firstVisible('body > pre:only-child,body > textarea:only-child,[role="dialog"] pre,dialog pre,[role="dialog"] textarea[readonly],dialog textarea[readonly]');
   }
   function outlookSource(){
     // Check all eligible frames for a selection before choosing any whole original.

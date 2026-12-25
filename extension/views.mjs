@@ -21,7 +21,7 @@ export function setupAbout($){
 // One shared, viewport-positioned popover. Never insert message content here.
 export function views($,resetKeys,refresh){
   const popup=$('infoPanel'),list=$('list');
-  let trigger,content,returnTo,scroll=0;
+  let trigger,content,last,returnTo,scroll=0;
   function closeInfo(focus=false){
     if(!trigger)return;
     popup.hidden=content.hidden=true;
@@ -32,24 +32,26 @@ export function views($,resetKeys,refresh){
   function wire(button,name,guide=false){
     button.setAttribute('aria-controls','infoPanel');
     button.setAttribute('aria-expanded','false');
-    button.onclick=()=>{
-      const same=trigger===button;
-      closeInfo();
-      if(same)return;
-      trigger=button;
-      content=$(name+'Tip');
-      button.setAttribute('aria-expanded','true');
-      $('guide').hidden=!guide;
-      popup.hidden=content.hidden=false;
-      popup.scrollTop=0;
-      const r=button.getBoundingClientRect();
-      const left=Math.max(8,Math.min(r.left+r.width/2-popup.offsetWidth/2,innerWidth-popup.offsetWidth-8));
-      const below=r.bottom+8,above=r.top-popup.offsetHeight-8;
-      const top=below+popup.offsetHeight<=innerHeight-8?below:above;
-      popup.style.left=left+'px';
-      popup.style.top=Math.max(8,Math.min(top,innerHeight-popup.offsetHeight-8))+'px';
-      $('dismissInfo').focus({preventScroll:true});
-    };
+    button.onclick=()=>openInfo(button,name,guide);
+  }
+  function openInfo(button,name,guide,finalControl){
+    last=finalControl||(guide?$('guide'):$('dismissInfo'));
+    const same=trigger===button;
+    closeInfo();
+    if(same)return;
+    trigger=button;
+    content=$(name+'Tip');
+    button.setAttribute('aria-expanded','true');
+    $('guide').hidden=!guide;
+    popup.hidden=content.hidden=false;
+    popup.scrollTop=0;
+    const r=button.getBoundingClientRect();
+    const left=Math.max(8,Math.min(r.left+r.width/2-popup.offsetWidth/2,innerWidth-popup.offsetWidth-8));
+    const below=r.bottom+8,above=r.top-popup.offsetHeight-8;
+    const top=below+popup.offsetHeight<=innerHeight-8?below:above;
+    popup.style.left=left+'px';
+    popup.style.top=Math.max(8,Math.min(top,innerHeight-popup.offsetHeight-8))+'px';
+    $('dismissInfo').focus({preventScroll:true});
   }
   function info(parent,name,label){
     const button=document.createElement('button');
@@ -63,7 +65,6 @@ export function views($,resetKeys,refresh){
   $('dismissInfo').onclick=()=>closeInfo(true);
   popup.onkeydown=e=>{
     if(e.key!=='Tab')return;
-    const last=$('guide').hidden?$('dismissInfo'):$('guide');
     if(e.shiftKey&&e.target===$('dismissInfo')||!e.shiftKey&&e.target===last){
       e.preventDefault();
       closeInfo(true);
@@ -121,5 +122,5 @@ export function views($,resetKeys,refresh){
     else if(trigger)closeInfo(true);
     else if(!$('done').hidden&&!$('done').disabled)view(null);
   };
-  return {info,settings:()=>view('settings',$('keyToggle'))};
+  return {info,openInfo,closeInfo,settings:()=>view('settings',$('keyToggle'))};
 }

@@ -451,3 +451,53 @@ test('temporary check failures and denied replacement drafts preserve the saved 
   await ctx.send();
   assert.equal(ctx.orgPosts[0].auth,'Bearer org-only');
 });
+
+test('webmail grants follow the browser across reopen, provider changes, and revocation',async()=>{
+  const ctx=await launch(),{els}=ctx;
+  els.keyToggle.click();
+  for(const box of [els.gmailAccess,els.outlookAccess,els.yahooAccess]){
+    assert.equal(box.checked,false);
+    assert.equal(box.disabled,false);
+  }
+  for(const box of [els.gmailAccess,els.outlookAccess]){
+    box.checked=true;
+    await box.onchange();
+    assert.equal(box.checked,true);
+  }
+  assert.deepEqual(ctx.permissions,[
+    {origins:['https://mail.google.com/*']},
+    {origins:['https://outlook.live.com/*','https://outlook.office.com/*','https://outlook.office365.com/*']}
+  ]);
+  assert.deepEqual(ctx.posts,[]);
+  const next=await launch(ctx.state);
+  assert.equal(next.els.outlookAccess.checked,true);
+  next.els.outlookAccess.checked=false;
+  await next.els.outlookAccess.onchange();
+  assert.deepEqual([...ctx.state.grants],['https://mail.google.com/*']);
+  ctx.state.grants.add('https://outlook.live.com/*');
+  await next.onAdded();
+  assert.equal(next.els.outlookAccess.indeterminate,true);
+  ctx.state.grants.clear();
+  await next.onRemoved();
+  assert.equal(next.els.outlookAccess.indeterminate,false);
+  assert.equal(next.els.gmailAccess.checked,false);
+  assert.deepEqual(next.permissions,[]);
+});
+
+test('Settings restores actual grants on denial and handles permission errors safely',async()=>{
+  const ctx=await launch(),{els}=ctx;
+  ctx.deniedOrigin='https://mail.google.com/*';
+  els.gmailAccess.checked=true;
+  await els.gmailAccess.onchange();
+  assert.equal(els.gmailAccess.checked,false);
+  assert.match(els.accessStatus.textContent,/unchanged/);
+  ctx.state.grants.add(ctx.deniedOrigin);
+  chrome.permissions.remove=async()=>{throw Error('private')};
+  await els.gmailAccess.onchange();
+  assert.equal(els.gmailAccess.checked,true);
+  assert.match(els.accessStatus.textContent,/Could not change/);
+  chrome.permissions.getAll=async()=>{throw Error('private')};
+  await ctx.onRemoved();
+  assert.equal(els.gmailAccess.disabled,true);
+  assert.match(els.accessStatus.textContent,/Could not check/);
+});
