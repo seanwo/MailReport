@@ -21,11 +21,11 @@ Review and report unwanted email to multiple spam and abuse reporting services f
 Add messages
 • Capture — Available for Gmail, Outlook.com (Hotmail), and Yahoo Mail. Open the original message source and click the toolbar icon for temporary access. Enable optional ongoing webmail access to use the Capture button.
 • Paste source — Works with any email provider or app that lets you copy the complete original message source, including headers and body.
-• Import .eml — Works with Gmail, Outlook.com, iCloud Mail, Proton Mail, and any other provider or app that exports complete original emails as UTF-8 .eml files. This is the only supported method for iCloud Mail and Proton Mail. Yahoo Mail users can use Capture or Paste source.
+• Import .eml — Works with Gmail, iCloud Mail, Outlook.com (Hotmail), Proton Mail, and any other provider or app that exports complete original emails as UTF-8 .eml files. This is the only supported method for iCloud Mail and Proton Mail. Yahoo Mail users can use Capture or Paste source.
 
 Supported reporting services
 • Spamhaus — Review the queued messages and confirm the batch to send them to Spamhaus. You’ll need a Spamhaus account and API key.
-• Spam.org — Add a Spam.org API key alongside your Spamhaus key to file complaints for individual messages. Select only mail you never subscribed to. Spam.org may share the email with the sender and make the subject public.
+• Spam.org — Add a Spam.org API key alongside your Spamhaus key to file complaints for individual messages. Select only messages you never subscribed to. Each message must be at least 100 bytes. Spam.org may share the email with the sender and make the subject public.
 • SpamCop — Choose Prepare SpamCop to fill its web form. SpamCop can read the email as soon as the form is filled. You review and submit it on SpamCop’s site. For SpamCop alone, remove the message from the queue before submitting a batch.
 
 Protect your privacy
@@ -69,17 +69,18 @@ SpamBeacon uses chrome.storage.session for API keys during the browser session a
 #### Host permissions
 
 ```text
-Optional webmail access lets Capture read new source tabs on request. Users grant access per provider in Capture or Settings and can revoke it in Settings.
-
-https://mail.google.com/* — Read Gmail’s Show original view.
-https://outlook.live.com/* — Read message source in Outlook.com (Hotmail).
-https://outlook.office.com/* and https://outlook.office365.com/* — Read message source on both Microsoft 365 Outlook sites.
-https://mail.yahoo.com/* — Read Yahoo Mail’s View raw message page.
-
 Required reporting hosts
 https://submit.spamhaus.org/* — Check the API key, look up categories, and send confirmed reports.
 https://api.spam.org/* — Check the API key with an empty request and send selected, confirmed complaints.
 https://www.spamcop.net/* and https://members.spamcop.net/* — On Prepare SpamCop, verify sign-in and fill an empty reporting form on either site with the original email. The user submits it manually.
+
+Optional webmail hosts
+Optional webmail access lets Capture read the original message from the active source tab on request. Users grant access per provider in Capture or Settings and can revoke it in Settings.
+
+https://mail.google.com/* — Read Gmail’s Show original view.
+https://outlook.live.com/* — Read message source in Outlook.com (Hotmail).
+https://outlook.office.com/* and https://outlook.office365.com/* — Read message source on both Microsoft 365 Outlook sites.
+https://*.mail.yahoo.com/* — Read Yahoo Mail’s View raw message page. Yahoo can open it on a separate subdomain such as cloud-apis.mail.yahoo.com. SpamBeacon checks the raw-message path before reading a subdomain page.
 ```
 
 #### Remote code

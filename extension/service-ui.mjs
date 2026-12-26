@@ -69,7 +69,7 @@ function serviceTip(parent,service){
   add(tip,'p',description);
   if(caution)add(tip,'p',caution,'caution');
   if(preparation){
-    const note=add(tip,'p','Clicking ');
+    const note=add(tip,'p');
     add(note,'b','Prepare '+name);
     note.append(preparation);
   }
@@ -88,7 +88,10 @@ export function renderServices($){
   for(const service of apiServices){
     const {slot,name}=service;
     if(service!==primary)add($('keyPanels'),'hr','','divider');
-    fields[slot]=settingsFields($('keyPanels'),service);
+    const group=add($('keyPanels'),'div');
+    group.setAttribute('role','group');
+    group.setAttribute('aria-label',name);
+    fields[slot]=settingsFields(group,service);
     const row=add($('serviceRows'),'tr','','',slot+'Line');
     add(row,'th',name);
     for(const column of ['New','Retry','Total'])add(row,'td','','',slot+column);

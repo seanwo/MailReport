@@ -200,7 +200,7 @@ export function keyPanel({id:serviceId,access,check:checkKey},fields,run){
       invalidate('key');
       storageError=false;
       resetInput();
-      keyInfo.textContent='API key removed from this browser profile.';
+      keyInfo.textContent='API key removed.';
       clearSuccessLater(keyInfo);
     }catch{
       await loadKey();

@@ -62,6 +62,7 @@ header svg{width:15px;height:15px;stroke:#74e9c7}
 #settings .choice{margin:0}
 #accessChoices{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:7px}
 #accessButtons{display:grid;gap:6px;margin-top:10px}
+#accessButtons button:disabled{background:#edf0f2;border-color:#dce1e4;color:#66727a;opacity:1}
 #settings input[type=password]+.choice{margin:9px 0 11px}
 #settings hr{margin:10px 0}
 #settings hr.divider{margin:13px -16px;border-color:#cbdce0}
@@ -119,7 +120,7 @@ header svg{width:15px;height:15px;stroke:#74e9c7}
 .expand{margin:10px 0 0;max-height:32vh;overflow:auto;padding:12px}
 #paste{resize:none;font:12px/1.5 monospace}
 #drop{border:1px dashed #67a797;background:#edf9f5;border-radius:10px;text-align:center;padding:17px;margin-bottom:9px}
-#drop small{margin:5px 0 12px}
+#drop strong{display:block;margin-bottom:12px}
 #drop.over,#fileToggle.over{background:#b2f1d9}
 
 /* Review queue */

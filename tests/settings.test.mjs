@@ -24,7 +24,7 @@ test('key success notices expire independently and cannot erase a later error',a
   await els.check.click();
   await els.orgForget.click();
   t.mock.timers.tick(2999);
-  assert.equal(els.orgKeyInfo.textContent,'API key removed from this browser profile.');
+  assert.equal(els.orgKeyInfo.textContent,'API key removed.');
   assert.equal(els.orgKey.placeholder,'Paste your API key');
   t.mock.timers.tick(1);
   assert.equal(els.orgKeyInfo.textContent,'');
@@ -92,6 +92,19 @@ test('session, saved key, check and removal remain independent of terms and queu
   assert.equal(n.ok.checked,true);
   n.ok.checked=false;await n.ok.onchange();
   assert.equal((await launch(state)).els.ok.checked,false);
+});
+
+test('each service accepts only boolean true for saved terms',async()=>{
+  for(const value of ['false',1,{}]){
+    for(const primary of [true,false]){
+      const state=profile();
+      state.local.spamhausTermsAccepted=primary?true:value;
+      state.local.spamorgTermsAccepted=primary?value:true;
+      const {els}=await launch(state);
+      assert.equal(els.ok.checked,primary);
+      assert.equal(els.orgOk.checked,!primary);
+    }
+  }
 });
 
 test('preference read errors do not grant acceptance and write errors are visible',async()=>{
@@ -484,6 +497,73 @@ test('webmail grants follow the browser across reopen, provider changes, and rev
   assert.deepEqual(next.permissions,[]);
 });
 
+test('late permission results cannot overwrite newer grants or errors',async()=>{
+  for(const mode of ['stale grant','stale error','new error']){
+    const ctx=await launch(),{els}=ctx;
+    const older=Promise.withResolvers();
+    chrome.permissions.getAll=()=>older.promise;
+    const pending=ctx.onAdded();
+    chrome.permissions.getAll=async()=>{
+      if(mode==='new error')throw Error('unavailable');
+      return {origins:['https://*.mail.yahoo.com/*']};
+    };
+    await ctx.onRemoved();
+    if(mode==='stale error')older.reject(Error('old failure'));
+    else older.resolve({origins:['https://mail.google.com/*']});
+    await pending;
+    assert.equal(els.gmailAccess.checked,false);
+    assert.equal(els.yahooAccess.checked,mode!=='new error');
+    assert.equal(els.yahooAccess.disabled,mode==='new error');
+    if(mode==='new error')assert.match(els.accessStatus.textContent,/Could not check/);
+    else assert.equal(els.accessStatus.textContent,'');
+  }
+});
+
+test('overlapping permission changes request only once and unlock after the prompt settles',async()=>{
+  const ctx=await launch(),{els}=ctx;
+  els.keyToggle.click();
+  const prompt=Promise.withResolvers();
+  const request=chrome.permissions.request;
+  const attempts=[];
+  chrome.permissions.request=async access=>{
+    attempts.push(access);
+    await prompt.promise;
+    return request(access);
+  };
+  els.gmailAccess.checked=true;
+  const pending=els.gmailAccess.onchange();
+  await ctx.onAdded();
+  for(const box of [els.gmailAccess,els.outlookAccess,els.yahooAccess])assert.equal(box.disabled,true);
+  // Simulate another change already queued before the controls were disabled.
+  els.yahooAccess.checked=true;
+  const overlap=els.yahooAccess.onchange();
+  prompt.resolve();
+  await Promise.all([pending,overlap]);
+  assert.deepEqual(attempts,[{origins:['https://mail.google.com/*']}]);
+  assert.equal(els.gmailAccess.checked,true);
+  assert.equal(els.yahooAccess.checked,false);
+  assert.equal(els.yahooAccess.disabled,false);
+  els.yahooAccess.checked=true;
+  await els.yahooAccess.onchange();
+  assert.equal(attempts.length,2);
+  assert.equal(els.yahooAccess.checked,true);
+});
+
+test('webmail permission recovery clears the lookup warning and restores controls',async()=>{
+  const ctx=await launch(),{els}=ctx;
+  const getAll=chrome.permissions.getAll;
+  chrome.permissions.getAll=async()=>{throw Error('private')};
+  await ctx.onRemoved();
+  assert.match(els.accessStatus.textContent,/Could not check/);
+  assert.equal(els.gmailAccess.disabled,true);
+  chrome.permissions.getAll=getAll;
+  ctx.state.grants.add('https://mail.google.com/*');
+  await ctx.onAdded();
+  assert.equal(els.gmailAccess.disabled,false);
+  assert.equal(els.gmailAccess.checked,true);
+  assert.equal(els.accessStatus.textContent,'');
+});
+
 test('Settings restores actual grants on denial and handles permission errors safely',async()=>{
   const ctx=await launch(),{els}=ctx;
   ctx.deniedOrigin='https://mail.google.com/*';
@@ -496,8 +576,12 @@ test('Settings restores actual grants on denial and handles permission errors sa
   await els.gmailAccess.onchange();
   assert.equal(els.gmailAccess.checked,true);
   assert.match(els.accessStatus.textContent,/Could not change/);
+  const getAll=chrome.permissions.getAll;
   chrome.permissions.getAll=async()=>{throw Error('private')};
   await ctx.onRemoved();
   assert.equal(els.gmailAccess.disabled,true);
   assert.match(els.accessStatus.textContent,/Could not check/);
+  chrome.permissions.getAll=getAll;
+  await ctx.onAdded();
+  assert.match(els.accessStatus.textContent,/Could not change/);
 });

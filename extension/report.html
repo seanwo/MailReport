@@ -52,41 +52,41 @@
   <details>
     <summary><svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg><span id="gmailName"></span></summary>
     <ol>
-      <li><b>Capture</b> — Open the email and select <b>⋮ → Show original</b>. Keep the new tab active and click <b>Capture</b> or the SpamBeacon toolbar icon.</li>
-      <li><b>Paste source</b> — From the original message view, select <b>Copy to clipboard</b>, then click <b>Paste source</b> in SpamBeacon and paste into the box.</li>
-      <li><b>Import .eml</b> — Open the email and select <b>⋮ → Download message</b>. Select <b>Import .eml</b> or drag the saved file into SpamBeacon.</li>
+      <li><b>Capture</b> — Select <b>⋮ → Show original</b>. Keep the new tab active and click <b>Capture</b> or the toolbar icon.</li>
+      <li><b>Paste source</b> — Select <b>Copy to clipboard</b>, then paste into SpamBeacon.</li>
+      <li><b>Import .eml</b> — Select <b>⋮ → Download message</b>, then import or drag the file into SpamBeacon.</li>
     </ol>
   </details>
   <details>
     <summary><svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg><span id="icloudName"></span></summary>
     <ol>
-      <li class="unsupported"><b>Capture</b> — Unsupported. iCloud Mail doesn’t display the complete original message source for SpamBeacon to capture.</li>
-      <li class="unsupported"><b>Paste source</b> — Unsupported directly from iCloud Mail. <b>Show All Headers</b> leaves out the original message body.</li>
-      <li><b>Import .eml</b> — Open the email and select <b>⋯ → Download Message</b>. Select <b>Import .eml</b> in SpamBeacon or drag the saved file into the review window.</li>
+      <li class="unsupported"><b>Capture</b> — Unsupported. iCloud Mail only displays message headers.</li>
+      <li class="unsupported"><b>Paste source</b> — Unsupported. <b>Show All Headers</b> omits the message body.</li>
+      <li><b>Import .eml</b> — Select <b>⋯ → Download Message</b>, then import or drag the file into SpamBeacon.</li>
     </ol>
   </details>
   <details>
     <summary><svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg><span id="outlookName"></span></summary>
     <ol>
-      <li><b>Capture</b> — Open the email and select <b>⋯ → View → View message source</b>. Leave the source visible and click <b>Capture</b> or the SpamBeacon toolbar icon.</li>
-      <li><b>Paste source</b> — Select and copy the entire message source, then click <b>Paste source</b> in SpamBeacon and paste into the box.</li>
-      <li><b>Import .eml</b> — Right-click the email and select <b>Download</b>. Select <b>Import .eml</b> or drag the saved file into SpamBeacon.</li>
+      <li><b>Capture</b> — Select <b>⋯ → View → View message source</b>. Keep the source visible and click <b>Capture</b> or the toolbar icon.</li>
+      <li><b>Paste source</b> — Copy the entire message source, then paste into SpamBeacon.</li>
+      <li><b>Import .eml</b> — Right-click the email and select <b>Download</b>, then import or drag the file into SpamBeacon.</li>
     </ol>
   </details>
   <details>
     <summary><svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg><span id="yahooName"></span></summary>
     <ol>
-      <li><b>Capture</b> — Open the email and select <b>⋯ → View raw message</b>. Leave the raw message visible and click <b>Capture</b> or the SpamBeacon toolbar icon.</li>
-      <li><b>Paste source</b> — Select and copy the entire raw message, then click <b>Paste source</b> in SpamBeacon and paste it into the box.</li>
-      <li class="unsupported"><b>Import .eml</b> — Unsupported. Yahoo Mail doesn’t offer a direct .eml download for individual messages.</li>
+      <li><b>Capture</b> — Select <b>⋯ → View raw message</b>. Keep the raw message visible and click <b>Capture</b> or the toolbar icon.</li>
+      <li><b>Paste source</b> — Copy the entire raw message, then paste into SpamBeacon.</li>
+      <li class="unsupported"><b>Import .eml</b> — Unsupported. Yahoo Mail doesn’t offer direct .eml downloads for individual messages.</li>
     </ol>
   </details>
   <details>
     <summary><svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg><span id="protonName"></span></summary>
     <ol>
-      <li class="unsupported"><b>Capture</b> — Unsupported. Proton Mail doesn’t display the complete original message source for SpamBeacon to capture.</li>
-      <li class="unsupported"><b>Paste source</b> — Unsupported directly from Proton Mail. <b>View headers</b> leaves out the message body, which SpamBeacon requires.</li>
-      <li><b>Import .eml</b> — Open the email and choose <b>⋯ → Export</b> under the sender’s details. Select <b>Import .eml</b> in SpamBeacon or drag the exported file into the review window.</li>
+      <li class="unsupported"><b>Capture</b> — Unsupported. Proton Mail only displays message headers.</li>
+      <li class="unsupported"><b>Paste source</b> — Unsupported. <b>View headers</b> omits the message body.</li>
+      <li><b>Import .eml</b> — Under the sender’s details, select <b>⋯ → Export</b>, then import or drag the file into SpamBeacon.</li>
     </ol>
   </details>
   <p class="tip"><b>Tip</b> — The toolbar icon gives temporary access. For ongoing access, choose your provider when Capture asks or use Settings → Webmail access.</p>
@@ -116,13 +116,12 @@
     </div>
   </div>
   <section class="panel expand" id="pastePanel" hidden>
-    <label for="paste">Paste the original message source to add it to the queue</label>
-    <textarea id="paste" rows="1" autocomplete="off" spellcheck="false" placeholder="Right-click and choose Paste, or press ⌘V / Ctrl+V"></textarea>
+    <label for="paste">Paste the complete original message source</label>
+    <textarea id="paste" rows="1" autocomplete="off" spellcheck="false" placeholder="Right-click → Paste, ⌘V (macOS) or Ctrl+V (Windows/Linux)"></textarea>
   </section>
   <section class="panel expand" id="filePanel" hidden>
     <div id="drop">
-      <strong>Drop .eml files here</strong>
-      <small>Choose one or more .eml files.</small>
+      <strong>Drop one or more .eml files here</strong>
       <input hidden type="file" multiple accept=".eml" id="files">
       <button id="choose">Choose files</button>
     </div>
@@ -149,7 +148,7 @@
   <div id="list" aria-label="Queued messages" role="region" tabindex="0"></div>
   <div id="empty">
     <strong>Add your first message</strong>
-    <p><em>Tip: Paste directly with ⌘V / Ctrl+V or drag .eml files anywhere into this window.</em></p>
+    <p><em>Tip: Paste with ⌘V (macOS) or Ctrl+V (Windows/Linux), or drag .eml files here.</em></p>
     <button id="emptyGuide" class="link">View webmail instructions</button>
   </div>
   <p id="privacy">Each report includes the complete original email. Spam.org may share it with the sender and make the subject public. Skip sensitive mail.</p>
@@ -166,7 +165,7 @@
   <button class="link" id="dismissInfo" aria-label="Close information">×</button>
   <div id="accessTip" hidden>
     <h3>Enable webmail access</h3>
-    <p>Choose the provider in your active tab to allow ongoing access and capture the original. You can revoke access in Settings.</p>
+    <p>Choose your active webmail provider to enable ongoing access and capture the message. Revoke access in Settings.</p>
     <div id="accessButtons"></div>
     <p class="tip"><b>Tip</b> — For temporary access, click the SpamBeacon toolbar icon in the source tab.</p>
   </div>
@@ -177,12 +176,12 @@
   </div>
   <div id="pasteTip" hidden>
     <h3>Paste message source</h3>
-    <p>Copy the complete original message source, including headers and body. Click <b>Paste source</b> and paste into the box, or press <b>⌘V / Ctrl+V</b> in the main window. Both add the message to the queue for review.</p>
+    <p>Copy the complete original message source, including headers and body. Click <b>Paste source</b> or paste directly into the review window with <b>⌘V (macOS)</b> or <b>Ctrl+V (Windows/Linux)</b>.</p>
   </div>
   <div id="fileTip" hidden>
     <h3>Import .eml files</h3>
-    <p>Download your emails as .eml files, then select them using <b>Import .eml</b> or drag and drop them into SpamBeacon.</p>
-    <p>Multiple files are supported. Maximum size is <span id="importLimit"></span> per message.</p>
+    <p>Download one or more .eml files, then click <b>Import .eml</b> or drag them into the review window.</p>
+    <p>Maximum size: <span id="importLimit"></span> per message.</p>
   </div>
   <div id="serviceTips"></div>
   <button id="guide" class="link">View webmail instructions →</button>

@@ -1,14 +1,25 @@
+const yahooHost='mail.yahoo.com';
+const yahooRawPath=/^\/ws\/v3\/mailboxes\/@\.id==[^/]+\/messages\/@\.id==[^/]+\/content\/rawplaintext$/;
+
 export const webmailProviders=[
   {id:'gmail',name:'Gmail',origins:['https://mail.google.com']},
   {id:'icloud',name:'iCloud Mail',origins:[]}, // File import only.
   {id:'outlook',name:'Outlook.com (Hotmail)',origins:[
     'https://outlook.live.com','https://outlook.office.com','https://outlook.office365.com'
   ]},
-  {id:'yahoo',name:'Yahoo Mail',origins:['https://mail.yahoo.com']},
+  {id:'yahoo',name:'Yahoo Mail',origins:['https://*.'+yahooHost]},
   {id:'proton',name:'Proton Mail',origins:[]} // File import only.
 ];
 
-export function webmailTarget(origin){
+export function webmailTarget(url){
+  const {protocol,hostname,port,origin,pathname}=new URL(url);
+  if(protocol!=='https:'||port)return;
+  if(hostname===yahooHost)return {id:'yahoo',origin};
+  if(hostname.endsWith('.'+yahooHost)){
+    // Pass only the rule, never mailbox IDs, message IDs, or query parameters.
+    if(yahooRawPath.test(pathname))return {id:'yahoo',origin,pathPattern:yahooRawPath.source};
+    return;
+  }
   const provider=webmailProviders.find(item=>item.origins.includes(origin));
   if(provider)return {id:provider.id,origin};
 }
@@ -18,6 +29,7 @@ export function visibleSource(target,maxBytes,patterns){
   const readers={gmail:gmailSource,outlook:outlookSource,yahoo:yahooSource};
   if(!target||location.origin!==target.origin||!Object.hasOwn(readers,target.id)||
     !Number.isSafeInteger(maxBytes)||maxBytes<1||!patterns)return {};
+  if(target.pathPattern&&!new RegExp(target.pathPattern).test(location.pathname))return {};
   const rules=Object.fromEntries(
     Object.entries(patterns).map(([name,args])=>[name,new RegExp(...args)])
   );

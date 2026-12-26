@@ -4,11 +4,11 @@ import {readFile} from './core.mjs';
 import {captureControls} from './capture.mjs';
 
 // Every input uses the same queue insertion and duplicate check.
-export function acquisitionControls($,{ui,add,messages,onImportChange}){
+export function ingestionControls($,{ui,add,messages,onImportChange}){
   for(const provider of webmailProviders)$(provider.id+'Name').textContent=provider.name;
   $('fileLimit').textContent=messageSizeLabel;
   $('importLimit').textContent=messageSizeLabel;
-  const {acquisitionResult}=messages;
+  const {ingestionResult}=messages;
   let imports=0;
 
   function panel(button,section,open){
@@ -16,17 +16,17 @@ export function acquisitionControls($,{ui,add,messages,onImportChange}){
     $(button).setAttribute('aria-expanded',String(open));
   }
 
-  function acquire(raw,input='paste'){
+  function ingest(raw,input='paste'){
     try{
       const result=add(raw,input);
-      acquisitionResult({[result]:1});
+      ingestionResult({[result]:1});
       return true;
     }catch(e){
-      acquisitionResult({},[e]);
+      ingestionResult({},[e]);
       return false;
     }
   }
-  const {capture}=captureControls($,raw=>acquire(raw,'capture'),messages,ui);
+  const {capture}=captureControls($,raw=>ingest(raw,'capture'),messages,ui);
 
   function pastePanel(open){
     panel('pasteToggle','pastePanel',open);
@@ -52,7 +52,7 @@ export function acquisitionControls($,{ui,add,messages,onImportChange}){
     const text=e.clipboardData?.getData('text/plain');
     if(!text)return;
     e.preventDefault();
-    const accepted=acquire(text);
+    const accepted=ingest(text);
     if(!inPanel)return;
     if(accepted)closePaste();
     else{
@@ -73,7 +73,7 @@ export function acquisitionControls($,{ui,add,messages,onImportChange}){
         catch(e){errors.push(e)}
       }
       if(!errors.length)panel('fileToggle','filePanel',false);
-      acquisitionResult(counts,errors);
+      ingestionResult(counts,errors);
     }finally{imports--;onImportChange()}
   }
   $('files').onchange = () => {

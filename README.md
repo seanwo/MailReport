@@ -12,7 +12,7 @@ Capture, paste, or import suspicious emails, review them, and submit reports to 
 
 <p align="center">
   <img src="docs/images/main.screenshot.webp" width="48%" alt="SpamBeacon review queue with one pending Spamhaus report and optional Spam.org and SpamCop controls">
-  <img src="docs/images/settings.screenshot.webp" width="48%" alt="SpamBeacon settings with separate API key controls, checks, and terms for Spamhaus and Spam.org">
+  <img src="docs/images/settings.screenshot.webp" width="48%" alt="SpamBeacon settings with optional webmail access enabled for all three providers and separate API key controls for Spamhaus and Spam.org">
 </p>
 
 ### Supported reporting services
@@ -42,7 +42,7 @@ SpamBeacon requires a desktop browser based on Chromium 116 or later with Manife
 
 ## Set up reporting
 
-To get started, you only need a Spamhaus account and API key. Spam.org and SpamCop are optional.
+To get started, you only need a Spamhaus account and API key. Spam.org and SpamCop are optional. To submit complaints to Spam.org, you must configure both Spamhaus and Spam.org.
 
 - **Spamhaus** — [Create an account](https://auth.spamhaus.org/), [get your API key](https://auth.spamhaus.org/account), and review the [terms](https://submit.spamhaus.org/terms-conditions/).
 - **Spam.org (optional)** — [Create an account](https://spam.org/register), [get your API key](https://www.spam.org/api), and review the [terms](https://spam.org/tos) and [privacy policy](https://www.spam.org/privacy).
@@ -87,7 +87,7 @@ If **Capture** cannot find the message source, use **Paste source** or, if your 
 
 You can use **Paste source** with any email provider or app that lets you copy the complete original message source, including headers and body.
 
-Click **Paste source** and paste the source into the box, or press <kbd>⌘</kbd> + <kbd>V</kbd> or <kbd>Ctrl</kbd> + <kbd>V</kbd> directly in the review window.
+Click **Paste source** and paste the source into the box, or paste directly into the review window using <kbd>⌘V</kbd> (macOS) or <kbd>Ctrl+V</kbd> (Windows/Linux).
 
 ### Import .eml
 
@@ -122,9 +122,9 @@ To view your reports, select **Dashboard → [Spamhaus Dashboard](https://submit
 
 ### Spam.org (optional)
 
-Select **Also submit to Spam.org** only for messages you never subscribed to. Make your selection before clicking **Submit Reports**. Each complaint uses the reason **Not Subscribed**.
+Select **Also submit to Spam.org** only for messages you never subscribed to. Messages must be at least 100 bytes. Make your selection before clicking **Submit Reports**. Each complaint uses the reason **Not Subscribed**.
 
-Spam.org may share the original with the sender and make the subject public. Both Spamhaus and Spam.org must be configured, and the message must be at least 100 bytes.
+Spam.org may share the original with the sender and make the subject public.
 
 To view your complaints, select **Dashboard → [Spam.org My Complaints](https://www.spam.org/complaints?f=mine)**.
 
@@ -134,14 +134,14 @@ Use SpamCop for unsolicited bulk email. Click **Prepare SpamCop** to open SpamCo
 
 For SpamCop-only reports, remove the message from the SpamBeacon queue after preparing it and before submitting the batch.
 
-SpamBeacon prepares messages up to 50,000 characters for SpamCop, subject to any smaller limit imposed by the form. Larger messages may still be eligible for Spamhaus and Spam.org.
+SpamBeacon prepares messages up to approximately 50,000 characters for SpamCop, subject to any smaller limit imposed by the form. Larger messages may still be eligible for Spamhaus and Spam.org.
 
 ## Privacy & Security
 
 SpamBeacon runs locally in your browser without analytics, advertising, or tracking. It does not send your emails or API keys to the developer.
 
 - Messages stay in memory until you remove them or close the review window.
-- API keys stay in session memory by default, with optional encrypted local storage.
+- API keys are stored in session memory by default. Selecting **Remember on this device** stores them in encrypted local storage instead.
 - Reports go directly to the services you choose. SpamCop can access the email as soon as its form is filled.
 - SpamBeacon does not monitor your inbox, modify your messages, or request your mailbox password.
 
@@ -156,14 +156,26 @@ Ongoing webmail access is optional. If you enable it, the browser grants permiss
 | Permission | Purpose |
 | --- | --- |
 | `activeTab` | Temporarily access the tab where you click the toolbar icon. |
-| `mail.google.com` | Optional Gmail capture access. |
-| `outlook.live.com`, `outlook.office.com`, and `outlook.office365.com` | Optional Outlook capture access (all three sites together). |
-| `mail.yahoo.com` | Optional Yahoo Mail capture access. |
 | `scripting` | Capture message source and prefill SpamCop forms. |
 | `storage` | Manage session keys and preferences. |
 | `submit.spamhaus.org` | Check API access and submit reports. |
 | `api.spam.org` | Check the Spam.org key and submit selected complaints. |
 | `www.spamcop.net` and `members.spamcop.net` | Prefill SpamCop forms. |
+| `mail.google.com` | Optional Gmail capture access. |
+| `outlook.live.com`, `outlook.office.com`, and `outlook.office365.com` | Optional Outlook capture access (all three sites together). |
+| `*.mail.yahoo.com` | Optional access to Yahoo Mail and its subdomains, where **View raw message** can open. |
+
+## Contact
+
+For development and licensing questions, contact [developer@seanwolabs.com](mailto:developer@seanwolabs.com). You can encrypt your email using our [OpenPGP public key](docs/seanwolabs.asc).
+
+**Fingerprint**
+
+```text
+380C B64B C364 AA0F 15A3  DD75 1FEC 22AB 4187 E3E5
+```
+
+[View on keys.openpgp.org](https://keys.openpgp.org/vks/v1/by-fingerprint/380CB64BC364AA0F15A3DD751FEC22AB4187E3E5)
 
 ## License
 

@@ -8,14 +8,16 @@ const home='https://www.spamcop.net/';
 const original='From: Example <sample@example.invalid>\r\nDate: 1 Jan 2026\r\n\r\n<img src="https://example.invalid/"> 😃';
 // Run the actual isolated function without access to module variables or network.
 function page(){
-  const box={name:'spam',value:'',maxLength:-1,getClientRects:()=>[{}]};
+  const box={name:'spam',value:'',maxLength:-1,visibility:'visible',getClientRects:()=>[{}]};
   const form={action:{name:'action',type:'hidden'},
     attrs:{method:'post',action:home+'sc',onsubmit:'return formval(50000);'},
     getAttribute(name){return this.attrs[name]},
-    querySelector:q=>q.includes('Process Spam') || form.split,
+    querySelector:q=>q==='input[type="submit"][value="Process Spam"]' ||
+      (q==='[name="headers"],[name="outhouse"]' && form.split),
     querySelectorAll:q=>q==='textarea'?[box]:[]};
-  const context={URL,location:{origin:home.slice(0,-1)},getComputedStyle:()=>({visibility:'visible'}),
-    document:{baseURI:home,querySelector:q=>q.includes('Log Out'),querySelectorAll:()=>[form]}};
+  const context={URL,location:{origin:home.slice(0,-1)},getComputedStyle:node=>({visibility:node.visibility}),
+    document:{baseURI:home,querySelector:q=>q==='#login input[type="submit"][value="Log Out"]',
+      querySelectorAll:q=>q==='form[name="submitspam"]'?[form]:[]}};
   const injected=vm.runInNewContext('('+reportingPage.toString()+')',context);
   return {box,form,context,injected,run:raw=>injected(raw,50000)};
 }
@@ -38,6 +40,7 @@ test('reject wrong origins, changed actions, ambiguous fields, hidden or disable
     p=>p.box.readOnly=true,
     p=>p.box.name='headers',
     p=>p.box.getClientRects=()=>[],
+    p=>p.box.visibility='hidden',
     p=>p.context.document.querySelectorAll=()=>[p.form,p.form],
     p=>p.context.document.querySelector=()=>false,
     p=>p.form.querySelector=()=>false,
@@ -151,6 +154,7 @@ test('the tab controller revalidates the form between probe and fill',async()=>{
     [()=>{delete form.attrs.action},'failed'],
     [()=>{form.split=true},'split'],
     [()=>{box.getClientRects=()=>[]},'failed'],
+    [()=>{box.visibility='hidden'},'failed'],
     [()=>{box.readOnly=true},'failed'],
     [()=>{box.disabled=true},'failed'],
     [()=>{box.name='headers'},'failed'],
@@ -161,7 +165,7 @@ test('the tab controller revalidates the form between probe and fill',async()=>{
     const b=browser(),c=b.card();
     Object.assign(form.attrs,{action:home+'sc',method:'post'});
     form.split=false;
-    Object.assign(box,{name:'spam',value:'',maxLength:-1,readOnly:false,disabled:false,getClientRects:()=>[{}]});
+    Object.assign(box,{name:'spam',value:'',maxLength:-1,visibility:'visible',readOnly:false,disabled:false,getClientRects:()=>[{}]});
     const results=[];
     b.api.scripting.executeScript=async({func,args=[]})=>{
       if(args.length)change();
@@ -233,7 +237,7 @@ test('only reporting hosts are required and webmail is optional, restricted Spam
   assert.deepEqual(manifest.host_permissions,['https://submit.spamhaus.org/*','https://api.spam.org/*',
     home+'*','https://members.spamcop.net/*']);
   assert.deepEqual(manifest.optional_host_permissions,['https://mail.google.com/*','https://outlook.live.com/*',
-    'https://outlook.office.com/*','https://outlook.office365.com/*','https://mail.yahoo.com/*']);
+    'https://outlook.office.com/*','https://outlook.office365.com/*','https://*.mail.yahoo.com/*']);
   assert.equal(manifest.optional_permissions,undefined);
   assert.equal(b.accessChecks.length,0);
   const contains=b.api.permissions.contains;

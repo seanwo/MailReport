@@ -10,7 +10,7 @@
     "https://www.spamcop.net/*","https://members.spamcop.net/*"],
   "optional_host_permissions":[
     "https://mail.google.com/*","https://outlook.live.com/*","https://outlook.office.com/*",
-    "https://outlook.office365.com/*","https://mail.yahoo.com/*"],
+    "https://outlook.office365.com/*","https://*.mail.yahoo.com/*"],
   "action":{"default_title":"SpamBeacon — Open or capture a message"},
   "icons":{"16":"16.png","32":"32.png","48":"48.png","128":"128.png"},
   "background":{"service_worker":"worker.js"},

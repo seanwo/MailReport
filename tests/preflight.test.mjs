@@ -4,6 +4,27 @@ import {apiServices,primary,complaint} from '../extension/services.mjs';
 import {sendBatch} from '../extension/delivery.mjs';
 import {createRow,findDuplicate,plan} from '../extension/queue.mjs';
 import {setupStorage} from './helpers/storage-mock.mjs';
+import {checkHaus,submitHaus} from '../extension/spamhaus.mjs';
+import {checkOrg,submitOrg} from '../extension/spamorg.mjs';
+
+test('each API check and submission uses a fresh 30-second timeout and treats expiry safely',async t=>{
+  const signals=[];
+  const timeout=t.mock.method(AbortSignal,'timeout',()=>AbortSignal.abort(new DOMException('Expired','TimeoutError')));
+  const fetch=t.mock.method(global,'fetch',async(url,{signal})=>{
+    signals.push(signal);
+    signal.throwIfAborted();
+    throw Error('Expected a timeout');
+  });
+  const raw='From: sender@example.invalid\r\nDate: 1 Jan 2026\r\n\r\n'+'a'.repeat(100);
+  assert.equal((await checkHaus('fake')).category,undefined);
+  assert.equal((await submitHaus('fake',raw,'spam')).outcome,'uncertain');
+  assert.notEqual((await checkOrg('fake')).ok,true);
+  assert.equal((await submitOrg('fake',raw)).outcome,'uncertain');
+  assert.equal(fetch.mock.callCount(),4);
+  assert.deepEqual(timeout.mock.calls.map(call=>call.arguments),[[30000],[30000],[30000],[30000]]);
+  assert.equal(new Set(signals).size,4);
+  signals.forEach((signal,i)=>assert.equal(signal,timeout.mock.calls[i].result));
+});
 
 function setupDelivery(){
   const state=setupStorage();

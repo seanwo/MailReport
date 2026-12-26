@@ -11,7 +11,7 @@ export const primary={
   account:'https://auth.spamhaus.org/',keyUrl:'https://auth.spamhaus.org/account',
   terms:'https://submit.spamhaus.org/terms-conditions/',
   title:'Improve spam detection',
-  description:'Help identify spam campaigns and improve email filtering worldwide. Spamhaus is SpamBeacon’s primary reporting service.',
+  description:'Help identify spam campaigns and improve email filtering worldwide.',
   access:hausAccess,reason:hausReason,
   async check(key){
     const result=await checkHaus(key);
@@ -30,7 +30,7 @@ export const complaint={
   account:'https://spam.org/register',keyUrl:'https://www.spam.org/api',
   terms:'https://spam.org/tos',privacy:'https://www.spam.org/privacy',
   title:'File abuse complaints',
-  description:'Use Spam.org to file trackable complaints about unsolicited email you never subscribed to.',
+  description:'File trackable complaints about email you never subscribed to.',
   caution:'Your email may be shared with the sender and the subject made public.',
   check:checkOrg,access:orgAccess,minimum:spamOrgMinBytes,reason:orgReason,
   prepare:key=>({send:raw=>submitOrg(key,raw)})
@@ -40,7 +40,7 @@ export const services=[primary,complaint,{
   id:'spamcop',slot:'cop',name:'SpamCop',method:'manual',createTab:spamCopTab,
   title:'Report unsolicited bulk email',
   description:'Help notify network administrators and contribute to SpamCop’s blocking list.',
-  preparation:' copies the complete original email to SpamCop’s website. You review and submit the report there.'
+  preparation:' copies the complete original email to SpamCop’s website for your review and submission.'
 }];
 export const apiServices=services.filter(service=>service.method==='api');
 export const optionalServices=apiServices.filter(service=>service.requires);

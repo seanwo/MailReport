@@ -59,7 +59,13 @@ test('limits decoded labels without breaking emoji or dropping the sender addres
 
 function simulateSource({selection,origin='https://outlook.live.com',search='',nodes=[],activeElement=null,dialogs=[]}={}){
  global.location={origin,search};
- global.document={getSelection:()=>selection,activeElement,querySelectorAll:selector=>selector.startsWith('[role=')?dialogs:nodes};
+ global.document={getSelection:()=>selection,activeElement,querySelectorAll:selector=>{
+  if(origin==='https://mail.google.com'){
+   const selectors=selector.split(',').map(s=>s.trim());
+   return nodes.filter(node=>selectors.includes(node.tagName?.toLowerCase())||node.id&&selectors.includes('#'+node.id));
+  }
+  return selector.startsWith('[role=')?dialogs:nodes;
+ }};
  return visibleSource(webmailTarget(origin),messageMaxBytes,capturePatterns);
 }
 test('capture rejects stale origins and invalid reader settings before accessing the DOM',()=>{
@@ -73,13 +79,26 @@ test('capture rejects stale origins and invalid reader settings before accessing
 });
 test('automatic capture skips hidden text and requires a supported source view',()=>{
  const origin='https://mail.google.com';
- const hidden={getClientRects:()=>[],textContent:raw+' hidden'};
- const nodes=[hidden,{getClientRects:()=>[1],textContent:raw}];
+ const hidden={tagName:'PRE',getClientRects:()=>[],textContent:raw+' hidden'};
+ const nodes=[hidden,{tagName:'PRE',getClientRects:()=>[1],textContent:raw}];
  assert.equal(simulateSource({nodes,origin,search:'?view=om'}).raw,raw);
  assert.deepEqual(simulateSource({nodes,origin}),{});
  assert.equal(simulateSource({nodes,origin,selection:raw+' selected'}).raw,raw+' selected');
  assert.equal(simulateSource({nodes}).raw,raw);
  assert.deepEqual(simulateSource({nodes,origin:'https://example.invalid'}),{});
+});
+test('Gmail Show original finds each supported source element and skips unrelated text',()=>{
+ const page={origin:'https://mail.google.com',search:'?view=om'};
+ const other={tagName:'DIV',getClientRects:()=>[1],textContent:raw+' unrelated'};
+ assert.deepEqual(simulateSource({...page,nodes:[other]}),{});
+ for(const node of [
+  {tagName:'DIV',id:'raw_message_text',textContent:raw},
+  {tagName:'PRE',textContent:raw},
+  {tagName:'TEXTAREA',value:raw}
+ ]){
+  const nodes=[other,{...node,getClientRects:()=>[1]}];
+  assert.deepEqual(simulateSource({...page,nodes}),{raw});
+ }
 });
 test('Outlook ignores editable dialogs and hidden frames, and reads visible source textareas',()=>{
  const node={getClientRects:()=>[1],textContent:raw};
@@ -152,7 +171,7 @@ test('Outlook skips nested source fragments and uses the complete visible origin
 });
 
 test('partial selections block fallback to a different visible message on both sites',()=>{
- const nodes=[{getClientRects:()=>[1],textContent:raw}];
+ const nodes=[{tagName:'PRE',getClientRects:()=>[1],textContent:raw}];
  for(const origin of ['https://mail.google.com','https://outlook.live.com']){
   const page={origin,search:'?view=om',nodes};
   for(const selection of ['From: a@example.invalid\nSubject: Partial\n\nBody','Selected body text']){

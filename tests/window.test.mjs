@@ -1,5 +1,6 @@
 import test from './helpers/test.mjs';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {html,manifest,source,profile,launch,ready,find,badge,subject,removeButton,counts,checkbox,original} from './helpers/window.mjs';
 
 test('toolbar, window, and About use the same SpamBeacon identity',()=>{
@@ -10,6 +11,17 @@ test('toolbar, window, and About use the same SpamBeacon identity',()=>{
   const identity=html.match(/<div\b[^>]*id="identity"[^>]*>.*?<\/div>/s)[0];
   assert.equal(text(identity),manifest.name+' Spam &amp; Abuse Reporting');
   assert.equal(text(html.match(/<h2\b[^>]*id="aboutTitle"[^>]*>.*?<\/h2>/s)[0]),manifest.name);
+});
+
+test('paste shortcuts identify the same platforms in the box, queue, help, and README',()=>{
+  const shortcuts='⌘V (macOS) or Ctrl+V (Windows/Linux)';
+  const readme=readFileSync(new URL('../README.md',import.meta.url),'utf8');
+  for(const text of [
+    html.match(/id="paste"[^>]*placeholder="([^"]+)"/)[1],
+    html.split('id="empty"')[1].split('</div>')[0],
+    html.split('id="pasteTip"')[1].split('</div>')[0],
+    readme.split('### Paste source')[1].split('### Import')[0]
+  ])assert.ok(text.replace(/<[^>]+>/g,'').includes(shortcuts),text);
 });
 
 test('Remove focuses the next card, then the previous card, then Capture',async()=>{
@@ -36,7 +48,7 @@ test('removing the last card while Capture is disabled focuses Paste source',asy
   assert.equal(document.activeElement,els.pasteToggle);
 });
 
-test('dashboard stays in the header and both guides follow the acquisition order',async()=>{
+test('dashboard stays in the header and both guides follow the ingestion order',async()=>{
   const {els}=await launch();
   assert.match(html.split('</header>')[0],/<nav id="dashMenu"/);
   assert.equal(els.dashMenu.children[0],els.dashboard);
@@ -55,12 +67,12 @@ test('dashboard stays in the header and both guides follow the acquisition order
   }
   const yahoo=instructions.find(part=>part.includes('yahooName'));
   assert.match(yahoo,/View raw message.*Capture.*toolbar icon/);
-  assert.match(yahoo,/Paste source<\/b> — Select and copy the entire raw message/);
+  assert.match(yahoo,/Paste source<\/b> — Copy the entire raw message.*paste into SpamBeacon/);
   assert.match(yahoo,/Import \.eml<\/b> — Unsupported/);
   const proton=instructions.find(part=>part.includes('protonName'));
-  assert.match(proton,/Capture<\/b> — Unsupported.*message source/);
+  assert.match(proton,/Capture<\/b> — Unsupported.*only displays message headers/);
   assert.match(proton,/Paste source<\/b> — Unsupported.*View headers.*message body/);
-  assert.match(proton,/Import \.eml<\/b> — .*Export.*Import \.eml/);
+  assert.match(proton,/Import \.eml<\/b> — .*Export.*import or drag the file into SpamBeacon/);
 });
 
 test('iCloud Mail follows Gmail with import-only instructions and no webmail access controls',async()=>{
@@ -72,9 +84,9 @@ test('iCloud Mail follows Gmail with import-only instructions and no webmail acc
   const icloud=sections[1];
   assert.equal(els.icloudName.textContent,'iCloud Mail');
   assert.match(icloud,/icloudName/);
-  assert.match(icloud,/Capture<\/b> — Unsupported.*message source/);
+  assert.match(icloud,/Capture<\/b> — Unsupported.*only displays message headers/);
   assert.match(icloud,/Paste source<\/b> — Unsupported.*Show All Headers.*message body/);
-  assert.match(icloud,/Import \.eml<\/b> — .*Download Message.*Import \.eml.*drag/);
+  assert.match(icloud,/Import \.eml<\/b> — .*Download Message.*import or drag the file into SpamBeacon/);
   assert.equal(els.icloudAccess,undefined);
   assert.ok(!els.accessButtons.children.some(button=>button.textContent==='iCloud Mail'));
 });
@@ -439,6 +451,21 @@ test('first use waits for agreement before tab access, resumes capture once and 
   counts(reopened.els,0,0,0,0);
 });
 
+test('truthy non-boolean privacy preferences still require explicit consent',async()=>{
+  for(const value of ['false',1,{}]){
+    const state=profile();
+    state.local.privacyNoticeV1=value;
+    let reads=0;
+    chrome.tabs.get=async()=>{reads++};
+    const {els,started}=await firstUse(state);
+    assert.equal(reads,0);
+    await els.agreePrivacy.click();
+    await started;
+    assert.equal(state.local.privacyNoticeV1,true);
+    assert.equal(reads,1);
+  }
+});
+
 test('Cancel and Escape close the window without consent or tab access',async()=>{
   const state=profile();
   delete state.local.privacyNoticeV1;
@@ -485,7 +512,13 @@ test('service controls preserve order, disclosures and the distinction between A
   assert.match(find(els.orgTip,el=>el.className==='caution').textContent,/shared with the sender/);
   assert.equal(find(els.copTip,el=>el.tag==='b').textContent,'Prepare SpamCop');
   assert.deepEqual(els.serviceRows.children.map(row=>row.children[0].textContent),['Spamhaus','Spam.org']);
-  assert.deepEqual(els.keyPanels.children.filter(el=>el.type==='password').map(el=>el.id),['key','orgKey']);
+  const groups=els.keyPanels.children.filter(el=>el.attributes.role==='group');
+  assert.deepEqual(groups.map(group=>group.attributes['aria-label']),['Spamhaus','Spam.org']);
+  assert.deepEqual(groups.flatMap(group=>group.children.filter(el=>el.type==='password').map(el=>el.id)),['key','orgKey']);
+  for(const [group,controls] of [
+    [groups[0],[els.key,els.remember,els.check,els.forget,els.ok]],
+    [groups[1],[els.orgKey,els.orgRemember,els.orgCheck,els.orgForget,els.orgOk]]
+  ])assert.ok(controls.every(control=>group.contains(control)));
   assert.equal(els.ok.autocomplete,'off');
   assert.equal(els.orgOk.autocomplete,'off');
   ctx.add('Local review');

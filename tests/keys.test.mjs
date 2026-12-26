@@ -30,6 +30,41 @@ test('blocked opens, failed opens and aborted reads never bypass the credential 
  }
 });
 
+test('aborted device writes and deletes preserve the committed credential',async()=>{
+ const state=setupStorage();
+ await saveKey('previous',true);
+ const committed=state.record;
+ state.abortNextWrite=true;
+ await assert.rejects(saveKey('replacement',true),/Write transaction aborted/);
+ assert.equal(state.record,committed);
+ state.abortNextWrite=true;
+ await assert.rejects(forgetKey(),/Could not clear all key storage/);
+ assert.equal(state.record,committed);
+ assert.deepEqual(await readKey(),{apiKey:'previous',remember:true});
+ await forgetKey();
+ assert.equal(state.record,undefined);
+});
+
+test('aborted final transaction rolls back a storage move in either direction',async()=>{
+ for(const remember of [true,false]){
+  const state=setupStorage();
+  await saveKey('previous',!remember);
+  await saveKey('independent',true,'spamorg');
+  const session=chrome.storage.session;
+  const action=remember?'remove':'set';
+  const change=session[action];
+  session[action]=value=>{
+   change(value);
+   state.abortNextWrite=true;
+  };
+  await assert.rejects(saveKey('replacement',remember),/Write transaction aborted/);
+  assert.deepEqual(await readKey(),{apiKey:'previous',remember:!remember});
+  assert.deepEqual(await readKey('spamorg'),{apiKey:'independent',remember:true});
+  assert.deepEqual(state.session,remember?{apiKey:'previous'}:{});
+  assert.equal(!!state.record,!remember);
+ }
+});
+
 test('session default leaves no persistent credential',async()=>{
  const state=setupStorage();
  await saveKey('session-only',false);

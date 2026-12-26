@@ -6,7 +6,7 @@ import {feedback} from './feedback.mjs';
 import {createRow,findDuplicate,optionalChoice,plan,status as messageStatus,submitButton} from './queue.mjs';
 import {keyPanel} from './settings.mjs';
 import {requireConsent} from './consent.mjs';
-import {acquisitionControls} from './acquisition.mjs';
+import {ingestionControls} from './ingestion.mjs';
 import {confirmBatch,confirmClear} from './confirmation.mjs';
 import {deliveryProgress} from './progress.mjs';
 import {setupAbout,views} from './views.mjs';
@@ -31,7 +31,7 @@ const available=({slot,requires})=>controls[requires.slot].ready()&&controls[slo
 const messages=feedback($);
 const {notice}=messages;
 const progress=deliveryProgress($);
-const acquisition=acquisitionControls($,{ui,add,messages,onImportChange:()=>refresh([])});
+const ingestion=ingestionControls($,{ui,add,messages,onImportChange:()=>refresh([])});
 
 async function run(task){
   if(busy)return;
@@ -65,14 +65,14 @@ function refresh(changed=rows){
   $('empty').hidden=!!rows.length;
   $('keyToggle').disabled=busy;
   $('done').disabled=busy&&!$('settings').hidden;
-  $('clear').disabled=busy||acquisition.importing||!rows.length;
+  $('clear').disabled=busy||ingestion.importing||!rows.length;
   for(const panel of panels)panel.update(busy);
   const button=submitButton(batch,primaryPanel.ready(),sending);
   const paused=optionalServices.filter(({slot})=>batch.calls[slot].paused);
   if(paused.length)$('reviewTerms').textContent='Review '+paused.map(service=>service.name).join(' and ')+' Settings to resume paused reports';
   $('reviewTerms').hidden=busy||!$('settings').hidden||!batch.paused||!!button.settings;
   $('send').textContent=button.label;
-  $('send').disabled=busy||acquisition.importing||button.disabled;
+  $('send').disabled=busy||ingestion.importing||button.disabled;
   $('send').onclick=button.settings?configure:submitReports;
 }
 
@@ -140,15 +140,15 @@ for(const state of ['pending','submitted','failed']){
   };
 }
 $('clear').onclick=()=>{
-  if(busy||acquisition.importing||!rows.length)return;
+  if(busy||ingestion.importing||!rows.length)return;
   confirmClear($,rows.length,clearQueue);
 };
 function clearQueue(clearCount){
-  if(busy||acquisition.importing)return;
+  if(busy||ingestion.importing)return;
   if(clearCount!==rows.length){notice('Queue changed. Review the new messages before clearing.');return}
   for(const row of rows)dispose(row);
   rows.length=0;
-  acquisition.clearPaste();
+  ingestion.clearPaste();
   messages.reset();
   refresh();
 }
@@ -176,7 +176,7 @@ const submitReports=()=>run(async()=>{
   // Freeze the exact destinations before confirmation. Later additions are
   // visible immediately, but cannot join an already reviewed batch.
   const batch=plan(rows,optionalAvailability());
-  if(acquisition.importing||!primaryPanel.ready()||!batch.work.length)return;
+  if(ingestion.importing||!primaryPanel.ready()||!batch.work.length)return;
   try{
     if(!await confirmBatch($,batch))return;
     await deliver(batch);
@@ -195,4 +195,4 @@ refresh();
 await Promise.all(panels.map(panel=>panel.init()));
 busy=false;
 refresh();
-if(tab)void acquisition.capture(tab);
+if(tab)void ingestion.capture(tab);

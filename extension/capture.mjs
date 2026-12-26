@@ -12,9 +12,9 @@ async function sourceTab(tabId){
   return tab;
 }
 
-export function captureControls($,acquire,messages,ui){
-  const {acquisitionError:showError,acquisitionHint:showHint}=messages;
-  const {chooseProvider,hasProvider}=webmailAccess($,ui,messages,capture);
+export function captureControls($,ingest,messages,ui){
+  const {ingestionError:showError,ingestionHint:showHint}=messages;
+  const {chooseProvider}=webmailAccess($,ui,messages,capture);
   const button=$('capture'),label=$('captureLabel'),group=$('captureGroup');
   let active=0;
   function detecting(){
@@ -28,30 +28,29 @@ export function captureControls($,acquire,messages,ui){
     detecting();
     try{
       const tab=await sourceTab(tabId);
-      const target=tab?.url&&!tab.discarded&&webmailTarget(new URL(tab.url).origin);
+      const target=tab?.url&&!tab.discarded&&webmailTarget(tab.url);
       if(retry&&(tab?.id!==retry.tabId||target?.id!==retry.provider)){
-        showHint('Open the original in the selected provider and click Capture again.');
+        showHint('Open the original in the selected provider and retry Capture.');
         return;
       }
       const usable=Number.isInteger(tab?.id)&&tab.id>=0&&!tab.discarded;
-      if(tabId==null&&usable&&(!tab.url||(target&&!await hasProvider(target.id)))){
-        if(!$('review').hidden)chooseProvider(tab.id);
-        return;
+      if(tabId==null&&usable&&(!tab.url||target)){
+        if(await chooseProvider(tab.id,target?.id))return;
       }
       if(!usable||!target){
         if(tabId!=null)return;
-        showHint('No source found. Open the original in a supported tab and check SpamBeacon’s site access.');
+        showHint('No source found. Check the active tab and site access.');
         return;
       }
       const result=(await chrome.scripting.executeScript({target:{tabId:tab.id},func:visibleSource,args:[target,messageMaxBytes,capturePatterns]}))[0]?.result;
       if(result?.large)showError(sizeLimitError);
-      else if(result?.incomplete)showError('Incomplete selection. Select the complete original message source or clear the selection and try again.');
-      else if(result?.headersOnly)showError('Only headers detected. Open the complete original, including the message body.');
-      else if(result?.raw)acquire(result.raw);
+      else if(result?.incomplete)showError('Select the full source or clear your selection and try again.');
+      else if(result?.headersOnly)showError('Headers only. Open the full source, including the body.');
+      else if(result?.raw)ingest(result.raw);
       // The toolbar can also just open or focus the window.
-      else if(tabId==null)showHint('No source found. Open the original message source in webmail and try again.');
+      else if(tabId==null)showHint('No source found. Open the message source and try again.');
     }catch{
-      showError('Capture failed. Reopen the original message source or use Paste source.');
+      showError('Capture failed. Reopen the source or use Paste source.');
     }finally{
       active--;
       detecting();

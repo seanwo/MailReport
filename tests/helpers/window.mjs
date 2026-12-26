@@ -251,4 +251,16 @@ function browser(ctx,tab){
   return captures;
 }
 
+export function authorizedBrowser(ctx,tab){
+  for(const origin of manifest.optional_host_permissions)ctx.state.grants.add(origin);
+  return browser(ctx,tab);
+}
+
+// Keep the asynchronous boundary. Dedicated pacing tests check the actual delays.
+export function skipBatchWait(t){
+  const schedule=global.setTimeout;
+  t.mock.method(global,'setTimeout',(fn,ms,...args)=>
+    ms===1000?setImmediate(fn,...args):schedule(fn,ms,...args));
+}
+
 export {html,manifest,source,profile,launch,ready,find,badge,subject,counts,checkbox,assertOrgOutcome,original,addOrg,enableOrg,browser};

@@ -83,15 +83,15 @@ export function feedback($){
     $('notice').textContent = message;
     dismiss(duration,()=>displayNotice('',''));
   }
-  function acquisitionHint(message){
+  function ingestionHint(message){
     notice(message,'hint',feedbackDuration);
   }
-  function acquisitionError(message,duration=detailDuration){
+  function ingestionError(message,duration=detailDuration){
     notice(message,'error',duration);
   }
-  function acquisitionResult({added=0,duplicate=0},errors=[]){
+  function ingestionResult({added=0,duplicate=0},errors=[]){
     if(added+duplicate+errors.length===1){
-      if(errors.length)acquisitionError(errors[0].message,errors[0] instanceof IncompleteSourceError?feedbackDuration:detailDuration);
+      if(errors.length)ingestionError(errors[0].message,errors[0] instanceof IncompleteSourceError?feedbackDuration:detailDuration);
       else if(duplicate)notice('Already added.','duplicate',feedbackDuration);
       else notice('Message added.','ok',feedbackDuration);
       return;
@@ -102,7 +102,7 @@ export function feedback($){
     if(errors.length)counts.push(errors.length+' invalid');
     const summary=counts.join(' · ')+'.';
     if(errors.length){
-      acquisitionError([summary,...new Set(errors.map(e=>e.message))].join('\n'),0);
+      ingestionError([summary,...new Set(errors.map(e=>e.message))].join('\n'),0);
       $('dismissImport').hidden=false;
     }else notice(summary,added?'ok':'duplicate',feedbackDuration);
   }
@@ -136,5 +136,5 @@ export function feedback($){
       displayNotice(summary.text,summary.tone,summary.tone==='ok'?detailDuration:0);
     }
   }
-  return {notice,reset,removed,acquisitionHint,acquisitionResult,acquisitionError,finish,update};
+  return {notice,reset,removed,ingestionHint,ingestionResult,ingestionError,finish,update};
 }

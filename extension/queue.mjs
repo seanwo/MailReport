@@ -1,7 +1,7 @@
 import {apiServices} from './services.mjs';
 import {inspect} from './core.mjs';
 
-// Only acquisition history and delivery state can change after acceptance.
+// Only ingestion history and delivery state can change after acceptance.
 // The original and its display fields stay independent of the card lifecycle.
 export function createRow(raw,input,services=apiServices){
   const reports={inFlight:null,results:{}};

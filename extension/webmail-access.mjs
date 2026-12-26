@@ -1,18 +1,25 @@
 import {webmailProviders} from './webmail.mjs';
 
+function grantState(access,origins){
+  const count=access.origins.filter(origin=>origins.includes(origin)).length;
+  return count===access.origins.length?'full':count?'partial':'none';
+}
+
 // The browser owns grants. Never persist a second copy of a user's choices.
 export function webmailAccess($,ui,messages,resume){
   const choices=[];
-  let revision=0,pending=false,sourceId;
+  let revision=0,pending=false,sourceId,changeError='';
   async function sync(){
     const current=++revision;
     try{
       const {origins}=await chrome.permissions.getAll();
       if(current!==revision)return;
+      // A successful read resolves a lookup failure, even if a change still failed.
+      $('accessStatus').textContent=changeError;
       for(const {box,access} of choices){
-        const granted=access.origins.filter(origin=>origins.includes(origin)).length;
-        box.checked=granted===access.origins.length;
-        box.indeterminate=granted>0&&!box.checked;
+        const state=grantState(access,origins);
+        box.checked=state==='full';
+        box.indeterminate=state==='partial';
         box.disabled=pending;
       }
     }catch{
@@ -27,19 +34,19 @@ export function webmailAccess($,ui,messages,resume){
     const tabId=sourceId;
     if(provider)ui.closeInfo(true);
     for(const {box} of choices)box.disabled=true;
+    changeError='';
     $('accessStatus').textContent='';
     let granted=false;
     try{
       // Request directly within the checkbox or provider button gesture.
       granted=enable?await chrome.permissions.request(access):await chrome.permissions.remove(access);
       if(!granted){
-        if(provider)messages.acquisitionHint('Access not granted. Use the toolbar icon for temporary access.');
-        else $('accessStatus').textContent='Access unchanged. Check your browser’s site permissions.';
+        if(provider)messages.ingestionHint('Access not granted. Use the toolbar icon for temporary access.');
+        else changeError='Access unchanged. Check your browser’s site permissions.';
       }
     }catch{
-      const text='Could not change access. Check your browser’s site permissions.';
-      if(provider)messages.acquisitionError(text);
-      else $('accessStatus').textContent=text;
+      if(provider)messages.ingestionError('Check site permissions in your browser and try again.');
+      else changeError='Could not change access. Check your browser’s site permissions.';
     }finally{
       pending=false;
       await sync();
@@ -64,17 +71,26 @@ export function webmailAccess($,ui,messages,resume){
     $('accessButtons').append(button);
     choices.push({id,access,box,button});
   }
-  chrome.permissions.onAdded.addListener(sync);
-  chrome.permissions.onRemoved.addListener(sync);
+  function permissionsChanged(){
+    if(!$('accessTip').hidden)ui.closeInfo(true);
+    return sync();
+  }
+  chrome.permissions.onAdded.addListener(permissionsChanged);
+  chrome.permissions.onRemoved.addListener(permissionsChanged);
   void sync();
-  async function hasProvider(id){
+  async function chooseProvider(tabId,provider){
     // A visible tab URL can come from activeTab alone. Require the saved host grants.
     const {origins}=await chrome.permissions.getAll();
-    return choices.find(choice=>choice.id===id)?.access.origins.every(origin=>origins.includes(origin));
-  }
-  function chooseProvider(tabId){
+    let last;
+    for(const {id,access,button} of choices){
+      const granted=grantState(access,origins)==='full';
+      button.disabled=granted||!!provider&&provider!==id;
+      if(!button.disabled)last=button;
+    }
+    if(!last)return false;
     sourceId=tabId;
-    ui.openInfo($('capture'),'access',false,choices.at(-1).button);
+    if(!$('review').hidden)ui.openInfo($('capture'),'access',false,last);
+    return true;
   }
-  return {hasProvider,chooseProvider};
+  return {chooseProvider};
 }
